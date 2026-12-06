@@ -21,7 +21,8 @@ impl GameBoy {
     }
 
     pub(crate) fn step(&mut self) {
-        let _cycles = self.cpu.step(&mut self.bus);
+        let cycles = self.cpu.step(&mut self.bus);
+        self.bus.tick(cycles);
         // later: self.ppu.tick(_cycles, &mut self.bus);
         // later: self.timer.tick(_cycles, &mut self.bus);
     }

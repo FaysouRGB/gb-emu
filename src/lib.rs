@@ -1,6 +1,7 @@
 mod bus;
 mod cpu;
 mod gameboy;
+mod timer;
 
 use gameboy::GameBoy;
 use wasm_bindgen::prelude::*;
