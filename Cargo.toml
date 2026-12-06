@@ -1,0 +1,10 @@
+[package]
+name = "gb-emu"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"] # C-compatible for WebAssembly and Rust library (for cargo, etc.)
+
+[dependencies]
+wasm-bindgen = "0.2"

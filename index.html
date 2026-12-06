@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faycal's Gameboy Emulator</title>
+</head>
+
+<body>
+    <canvas id="screen" width="160" height="144"></canvas>
+    <h1 id="msg">TEST</h1>
+
+    <script type="module">
+        import init, { Emulator } from "./pkg/gb_emu.js";
+        await init();
+
+        const emu = new Emulator();
+        emu.load_rom(new Uint8Array([0x80, 0x80, 0x80]));
+        emu.step();
+        document.getElementById("msg").textContent = "No crash!";
+    </script>
+</body>
+
+</html>
