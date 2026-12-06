@@ -66,6 +66,17 @@ pub(crate) enum Instruction {
     Res(u8, R8),
     Set(u8, R8),
     RotateA(ShiftOp),
+    AddHl(R16),
+    Rst(u8),
+    Reti,
+    LdImmSp,
+    LdSpHl,
+    AddSpE,
+    LdHlSpE,
+    Daa,
+    Cpl,
+    Scf,
+    Ccf,
 }
 
 impl Instruction {
@@ -94,6 +105,15 @@ impl Instruction {
             0x0F => Some(Instruction::RotateA(ShiftOp::Rrc)),
             0x17 => Some(Instruction::RotateA(ShiftOp::Rl)),
             0x1F => Some(Instruction::RotateA(ShiftOp::Rr)),
+            0x08 => Some(Instruction::LdImmSp),
+            0xF9 => Some(Instruction::LdSpHl),
+            0xE8 => Some(Instruction::AddSpE),
+            0xF8 => Some(Instruction::LdHlSpE),
+            0xD9 => Some(Instruction::Reti),
+            0x27 => Some(Instruction::Daa),
+            0x2F => Some(Instruction::Cpl),
+            0x37 => Some(Instruction::Scf),
+            0x3F => Some(Instruction::Ccf),
             0xC4 | 0xCC | 0xD4 | 0xDC => Some(Instruction::Call(Condition::from_bits(opcode >> 3))),
             0xC9 => Some(Instruction::Ret(Condition::Always)),
             0xC0 | 0xC8 | 0xD0 | 0xD8 => Some(Instruction::Ret(Condition::from_bits(opcode >> 3))),
@@ -137,6 +157,12 @@ impl Instruction {
             }
             _ if opcode & 0b1100_1111 == 0b0000_1011 => {
                 Some(Instruction::DecR16(R16::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_1111 == 0b0000_1001 => {
+                Some(Instruction::AddHl(R16::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_0111 == 0b1100_0111 => {
+                Some(Instruction::Rst(opcode & 0b0011_1000))
             }
             _ => None,
         }

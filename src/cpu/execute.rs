@@ -194,7 +194,112 @@ impl Cpu {
                 self.registers.f.z = false;
                 4
             }
+            Instruction::AddHl(r) => {
+                let hl = self.registers.hl();
+                let v = self.read_r16(r);
+                let (result, carry) = hl.overflowing_add(v);
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = (hl & 0x0FFF) + (v & 0x0FFF) > 0x0FFF;
+                f.c = carry;
+                self.registers.set_hl(result);
+                8
+            }
+            Instruction::Rst(target) => {
+                self.push_u16(self.pc, bus);
+                self.pc = target as u16;
+                16
+            }
+            Instruction::Reti => {
+                self.pc = self.pop_u16(bus);
+                self.ime = true;
+                16
+            }
+            Instruction::LdImmSp => {
+                let address = self.fetch_u16(bus);
+                let [lo, hi] = self.sp.to_le_bytes();
+                bus.write(address, lo);
+                bus.write(address.wrapping_add(1), hi);
+                20
+            }
+            Instruction::LdSpHl => {
+                self.sp = self.registers.hl();
+                8
+            }
+            Instruction::AddSpE => {
+                self.sp = self.sp_plus_e(bus);
+                16
+            }
+            Instruction::LdHlSpE => {
+                let v = self.sp_plus_e(bus);
+                self.registers.set_hl(v);
+                12
+            }
+            Instruction::Cpl => {
+                self.registers.a = !self.registers.a;
+                self.registers.f.n = true;
+                self.registers.f.h = true;
+                4
+            }
+            Instruction::Scf => {
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = false;
+                f.c = true;
+                4
+            }
+            Instruction::Ccf => {
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = false;
+                f.c = !f.c;
+                4
+            }
+            Instruction::Daa => {
+                self.daa();
+                4
+            }
         }
+    }
+
+    fn sp_plus_e(&mut self, bus: &Bus) -> u16 {
+        let e = self.fetch_u8(bus);
+        let sp = self.sp;
+        let f = &mut self.registers.f;
+        f.z = false;
+        f.n = false;
+        f.h = (sp & 0x0F) + (e as u16 & 0x0F) > 0x0F;
+        f.c = (sp & 0xFF) + (e as u16) > 0xFF;
+        sp.wrapping_add_signed(e as i8 as i16)
+    }
+
+    fn daa(&mut self) {
+        let mut a = self.registers.a;
+        let f = &mut self.registers.f;
+        let mut adjust = 0u8;
+        let mut carry = f.c;
+        if f.n {
+            if f.h {
+                adjust |= 0x06;
+            }
+            if f.c {
+                adjust |= 0x60;
+            }
+            a = a.wrapping_sub(adjust);
+        } else {
+            if f.h || a & 0x0F > 0x09 {
+                adjust |= 0x06;
+            }
+            if f.c || a > 0x99 {
+                adjust |= 0x60;
+                carry = true;
+            }
+            a = a.wrapping_add(adjust);
+        }
+        f.z = a == 0;
+        f.h = false;
+        f.c = carry;
+        self.registers.a = a;
     }
 
     fn indirect_address(&mut self, ind: Indirect, bus: &Bus) -> (u16, u8) {
