@@ -86,3 +86,60 @@ pub(super) fn dec(value: u8, f: &mut Flags) -> u8 {
     f.h = (value & 0x0F) == 0;
     result
 }
+
+fn shift_flags(result: u8, carry: bool) -> Flags {
+    Flags {
+        z: result == 0,
+        n: false,
+        h: false,
+        c: carry,
+    }
+}
+
+pub(super) fn rlc(v: u8, f: &mut Flags) -> u8 {
+    let r = v.rotate_left(1);
+    *f = shift_flags(r, v & 0x80 != 0);
+    r
+}
+
+pub(super) fn rrc(v: u8, f: &mut Flags) -> u8 {
+    let r = v.rotate_right(1);
+    *f = shift_flags(r, v & 0x01 != 0);
+    r
+}
+
+pub(super) fn rl(v: u8, f: &mut Flags) -> u8 {
+    let r = (v << 1) | f.c as u8;
+    *f = shift_flags(r, v & 0x80 != 0);
+    r
+}
+
+pub(super) fn rr(v: u8, f: &mut Flags) -> u8 {
+    let r = (v >> 1) | ((f.c as u8) << 7);
+    *f = shift_flags(r, v & 0x01 != 0);
+    r
+}
+
+pub(super) fn sla(v: u8, f: &mut Flags) -> u8 {
+    let r = v << 1;
+    *f = shift_flags(r, v & 0x80 != 0);
+    r
+}
+
+pub(super) fn sra(v: u8, f: &mut Flags) -> u8 {
+    let r = (v >> 1) | (v & 0x80);
+    *f = shift_flags(r, v & 0x01 != 0);
+    r
+}
+
+pub(super) fn swap(v: u8, f: &mut Flags) -> u8 {
+    let r = v.rotate_left(4);
+    *f = shift_flags(r, false);
+    r
+}
+
+pub(super) fn srl(v: u8, f: &mut Flags) -> u8 {
+    let r = v >> 1;
+    *f = shift_flags(r, v & 0x01 != 0);
+    r
+}

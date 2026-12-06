@@ -1,6 +1,6 @@
 use super::Cpu;
 use super::alu;
-use super::instruction::{AluOp, Condition, Indirect, Instruction, R8, R16, R16Stack};
+use super::instruction::{AluOp, Condition, Indirect, Instruction, R8, R16, R16Stack, ShiftOp};
 use crate::bus::Bus;
 
 impl Cpu {
@@ -146,6 +146,53 @@ impl Cpu {
                 let v = self.read_r16(r);
                 self.write_r16(r, v.wrapping_sub(1));
                 8
+            }
+            Instruction::Shift(op, r) => {
+                let v = self.read_r8(r, bus);
+                let f = &mut self.registers.f;
+                let result = match op {
+                    ShiftOp::Rlc => alu::rlc(v, f),
+                    ShiftOp::Rrc => alu::rrc(v, f),
+                    ShiftOp::Rl => alu::rl(v, f),
+                    ShiftOp::Rr => alu::rr(v, f),
+                    ShiftOp::Sla => alu::sla(v, f),
+                    ShiftOp::Sra => alu::sra(v, f),
+                    ShiftOp::Swap => alu::swap(v, f),
+                    ShiftOp::Srl => alu::srl(v, f),
+                };
+                self.write_r8(r, result, bus);
+                if r == R8::HlIndirect { 16 } else { 8 }
+            }
+            Instruction::Bit(n, r) => {
+                let v = self.read_r8(r, bus);
+                let f = &mut self.registers.f;
+                f.z = v & (1 << n) == 0;
+                f.n = false;
+                f.h = true;
+                if r == R8::HlIndirect { 12 } else { 8 }
+            }
+            Instruction::Res(n, r) => {
+                let v = self.read_r8(r, bus);
+                self.write_r8(r, v & !(1 << n), bus);
+                if r == R8::HlIndirect { 16 } else { 8 }
+            }
+            Instruction::Set(n, r) => {
+                let v = self.read_r8(r, bus);
+                self.write_r8(r, v | (1 << n), bus);
+                if r == R8::HlIndirect { 16 } else { 8 }
+            }
+            Instruction::RotateA(op) => {
+                let a = self.registers.a;
+                let f = &mut self.registers.f;
+                self.registers.a = match op {
+                    ShiftOp::Rlc => alu::rlc(a, f),
+                    ShiftOp::Rrc => alu::rrc(a, f),
+                    ShiftOp::Rl => alu::rl(a, f),
+                    ShiftOp::Rr => alu::rr(a, f),
+                    _ => unreachable!(),
+                };
+                self.registers.f.z = false;
+                4
             }
         }
     }

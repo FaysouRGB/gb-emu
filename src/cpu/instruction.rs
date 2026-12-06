@@ -1,4 +1,31 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShiftOp {
+    Rlc,
+    Rrc,
+    Rl,
+    Rr,
+    Sla,
+    Sra,
+    Swap,
+    Srl,
+}
+
+impl ShiftOp {
+    fn from_bits(bits: u8) -> Self {
+        match bits & 0b111 {
+            0 => ShiftOp::Rlc,
+            1 => ShiftOp::Rrc,
+            2 => ShiftOp::Rl,
+            3 => ShiftOp::Rr,
+            4 => ShiftOp::Sla,
+            5 => ShiftOp::Sra,
+            6 => ShiftOp::Swap,
+            _ => ShiftOp::Srl,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Indirect {
     BC,
     DE,
@@ -34,6 +61,11 @@ pub(crate) enum Instruction {
     LdAInd(Indirect),
     IncR16(R16),
     DecR16(R16),
+    Shift(ShiftOp, R8),
+    Bit(u8, R8),
+    Res(u8, R8),
+    Set(u8, R8),
+    RotateA(ShiftOp),
 }
 
 impl Instruction {
@@ -58,6 +90,10 @@ impl Instruction {
             0xEA => Some(Instruction::LdIndA(Indirect::Imm)),
             0xFA => Some(Instruction::LdAInd(Indirect::Imm)),
             0xCD => Some(Instruction::Call(Condition::Always)),
+            0x07 => Some(Instruction::RotateA(ShiftOp::Rlc)),
+            0x0F => Some(Instruction::RotateA(ShiftOp::Rrc)),
+            0x17 => Some(Instruction::RotateA(ShiftOp::Rl)),
+            0x1F => Some(Instruction::RotateA(ShiftOp::Rr)),
             0xC4 | 0xCC | 0xD4 | 0xDC => Some(Instruction::Call(Condition::from_bits(opcode >> 3))),
             0xC9 => Some(Instruction::Ret(Condition::Always)),
             0xC0 | 0xC8 | 0xD0 | 0xD8 => Some(Instruction::Ret(Condition::from_bits(opcode >> 3))),
@@ -106,8 +142,15 @@ impl Instruction {
         }
     }
 
-    pub(crate) fn decode_cb(_opcode: u8) -> Option<Self> {
-        None
+    pub(crate) fn decode_cb(opcode: u8) -> Option<Self> {
+        let r = R8::from_bits(opcode);
+        let n = (opcode >> 3) & 0b111;
+        Some(match opcode >> 6 {
+            0 => Instruction::Shift(ShiftOp::from_bits(n), r),
+            1 => Instruction::Bit(n, r),
+            2 => Instruction::Res(n, r),
+            _ => Instruction::Set(n, r),
+        })
     }
 }
 
