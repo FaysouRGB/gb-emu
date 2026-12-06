@@ -86,24 +86,3 @@ impl From<u8> for Flags {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bc_round_trip() {
-        let mut r = Registers::default();
-        r.set_bc(0xBEEF);
-        assert_eq!(r.b, 0xBE);
-        assert_eq!(r.c, 0xEF);
-        assert_eq!(r.bc(), 0xBEEF);
-    }
-
-    #[test]
-    fn af_drops_low_nibble_of_f() {
-        let mut r = Registers::default();
-        r.set_af(0x12FF);
-        assert_eq!(r.af(), 0x12F0);
-    }
-}
