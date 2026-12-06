@@ -15,6 +15,11 @@ impl Cpu {
                     4
                 }
             }
+            Instruction::LdImm(dst) => {
+                let n = self.fetch_u8(bus);
+                self.write_r8(dst, n, bus);
+                if dst == R8::HlIndirect { 12 } else { 8 }
+            }
             Instruction::Halt => {
                 self.halted = true;
                 4
@@ -23,6 +28,11 @@ impl Cpu {
                 let value = self.read_r8(operand, bus);
                 self.alu(op, value);
                 if operand == R8::HlIndirect { 8 } else { 4 }
+            }
+            Instruction::AluImm(op) => {
+                let n = self.fetch_u8(bus);
+                self.alu(op, n);
+                8
             }
             Instruction::Jp(condition) => {
                 let address = self.fetch_u16(bus);

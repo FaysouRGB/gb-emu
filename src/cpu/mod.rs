@@ -57,7 +57,17 @@ impl Cpu {
 mod tests {
     use super::*;
 
-    pub(super) fn run_one(program: &[u8], setup: impl FnOnce(&mut Cpu)) -> (Cpu, Bus, u8) {
+    fn run(program: &[u8], steps: usize) -> (Cpu, Bus) {
+        let mut bus = Bus::default();
+        bus.load_rom(program);
+        let mut cpu = Cpu::default();
+        for _ in 0..steps {
+            cpu.step(&mut bus);
+        }
+        (cpu, bus)
+    }
+
+    fn run_one(program: &[u8], setup: impl FnOnce(&mut Cpu)) -> (Cpu, Bus, u8) {
         let mut bus = Bus::default();
         bus.load_rom(program);
         let mut cpu = Cpu::default();
@@ -154,5 +164,51 @@ mod tests {
     fn opcode_0x76_is_halt_not_ld() {
         let (cpu, _, _) = run_one(&[0x76], |_| {});
         assert!(cpu.halted);
+    }
+
+    #[test]
+    fn ld_b_imm() {
+        let (cpu, _, cycles) = run_one(&[0x06, 0x42], |_| {});
+        assert_eq!(cpu.registers.b, 0x42);
+        assert_eq!(cpu.pc, 2);
+        assert_eq!(cycles, 8);
+    }
+
+    #[test]
+    fn ld_hl_indirect_imm() {
+        let (_, bus, cycles) = run_one(&[0x36, 0x99], |cpu| cpu.registers.set_hl(0xC000));
+        assert_eq!(bus.read(0xC000), 0x99);
+        assert_eq!(cycles, 12);
+    }
+
+    #[test]
+    fn add_a_imm() {
+        let (cpu, _, cycles) = run_one(&[0xC6, 0x05], |cpu| cpu.registers.a = 0x03);
+        assert_eq!(cpu.registers.a, 0x08);
+        assert_eq!(cpu.pc, 2);
+        assert_eq!(cycles, 8);
+    }
+
+    #[test]
+    fn cp_imm_leaves_a() {
+        let (cpu, _, _) = run_one(&[0xFE, 0x10], |cpu| cpu.registers.a = 0x10);
+        assert_eq!(cpu.registers.a, 0x10);
+        assert!(cpu.registers.f.z);
+    }
+
+    #[test]
+    fn small_program() {
+        let (cpu, _) = run(
+            &[
+                0x3E, 0x05, // LD A, 5
+                0x06, 0x03, // LD B, 3
+                0x80, // ADD A, B
+                0xFE, 0x08, // CP 8
+            ],
+            4,
+        );
+        assert_eq!(cpu.registers.a, 8);
+        assert!(cpu.registers.f.z); // A == 8
+        assert_eq!(cpu.pc, 7);
     }
 }

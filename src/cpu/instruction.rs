@@ -1,8 +1,10 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Instruction {
     Ld(R8, R8),
+    LdImm(R8),
     Halt,
     Alu(AluOp, R8),
+    AluImm(AluOp),
     Jp(Condition),
     JpHl,
 }
@@ -22,6 +24,12 @@ impl Instruction {
             0xC3 => Some(Instruction::Jp(Condition::Always)),
             0xC2 | 0xCA | 0xD2 | 0xDA => Some(Instruction::Jp(Condition::from_bits(opcode >> 3))),
             0xE9 => Some(Instruction::JpHl),
+            _ if opcode & 0b1100_0111 == 0b0000_0110 => {
+                Some(Instruction::LdImm(R8::from_bits(opcode >> 3)))
+            }
+            _ if opcode & 0b1100_0111 == 0b1100_0110 => {
+                Some(Instruction::AluImm(AluOp::from_bits(opcode >> 3)))
+            }
             _ => None,
         }
     }
