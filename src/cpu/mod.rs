@@ -13,6 +13,7 @@ pub(crate) struct Cpu {
     pc: u16,
     sp: u16,
     halted: bool,
+    ime: bool,
 }
 
 impl Cpu {

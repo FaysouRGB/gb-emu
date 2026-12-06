@@ -1,4 +1,15 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Indirect {
+    BC,
+    DE,
+    HlInc,
+    HlDec,
+    HighC,
+    HighImm,
+    Imm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Instruction {
     Ld(R8, R8),
     LdImm(R8),
@@ -15,11 +26,37 @@ pub(crate) enum Instruction {
     Pop(R16Stack),
     Call(Condition),
     Ret(Condition),
+    Nop,
+    Stop,
+    Di,
+    Ei,
+    LdIndA(Indirect),
+    LdAInd(Indirect),
+    IncR16(R16),
+    DecR16(R16),
 }
 
 impl Instruction {
     pub(crate) fn decode(opcode: u8) -> Option<Self> {
         match opcode {
+            0x00 => Some(Instruction::Nop),
+            0x10 => Some(Instruction::Stop),
+            0xF3 => Some(Instruction::Di),
+            0xFB => Some(Instruction::Ei),
+            0x02 => Some(Instruction::LdIndA(Indirect::BC)),
+            0x12 => Some(Instruction::LdIndA(Indirect::DE)),
+            0x22 => Some(Instruction::LdIndA(Indirect::HlInc)),
+            0x32 => Some(Instruction::LdIndA(Indirect::HlDec)),
+            0x0A => Some(Instruction::LdAInd(Indirect::BC)),
+            0x1A => Some(Instruction::LdAInd(Indirect::DE)),
+            0x2A => Some(Instruction::LdAInd(Indirect::HlInc)),
+            0x3A => Some(Instruction::LdAInd(Indirect::HlDec)),
+            0xE0 => Some(Instruction::LdIndA(Indirect::HighImm)),
+            0xF0 => Some(Instruction::LdAInd(Indirect::HighImm)),
+            0xE2 => Some(Instruction::LdIndA(Indirect::HighC)),
+            0xF2 => Some(Instruction::LdAInd(Indirect::HighC)),
+            0xEA => Some(Instruction::LdIndA(Indirect::Imm)),
+            0xFA => Some(Instruction::LdAInd(Indirect::Imm)),
             0xCD => Some(Instruction::Call(Condition::Always)),
             0xC4 | 0xCC | 0xD4 | 0xDC => Some(Instruction::Call(Condition::from_bits(opcode >> 3))),
             0xC9 => Some(Instruction::Ret(Condition::Always)),
@@ -58,6 +95,12 @@ impl Instruction {
             }
             _ if opcode & 0b1100_1111 == 0b1100_0101 => {
                 Some(Instruction::Push(R16Stack::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_1111 == 0b0000_0011 => {
+                Some(Instruction::IncR16(R16::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_1111 == 0b0000_1011 => {
+                Some(Instruction::DecR16(R16::from_bits(opcode >> 4)))
             }
             _ => None,
         }

@@ -1,0 +1,1 @@
+cargo build --release --example run_rom && for r in test-roms/*.gb; do printf "%-28s " "$(basename "$r")"; ./target/release/examples/run_rom "$r" 2>&1 | grep -E "Unknown|Passed|Failed|TIMEOUT" | head -1; done

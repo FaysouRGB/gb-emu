@@ -1,6 +1,6 @@
 use super::Cpu;
 use super::alu;
-use super::instruction::{AluOp, Condition, Instruction, R8, R16, R16Stack};
+use super::instruction::{AluOp, Condition, Indirect, Instruction, R8, R16, R16Stack};
 use crate::bus::Bus;
 
 impl Cpu {
@@ -114,6 +114,59 @@ impl Cpu {
                     8
                 }
             }
+            Instruction::Nop => 4,
+            Instruction::Stop => {
+                self.fetch_u8(bus);
+                4
+            }
+            Instruction::Di => {
+                self.ime = false;
+                4
+            }
+            Instruction::Ei => {
+                self.ime = true;
+                4
+            }
+            Instruction::LdIndA(ind) => {
+                let (address, cycles) = self.indirect_address(ind, bus);
+                bus.write(address, self.registers.a);
+                cycles
+            }
+            Instruction::LdAInd(ind) => {
+                let (address, cycles) = self.indirect_address(ind, bus);
+                self.registers.a = bus.read(address);
+                cycles
+            }
+            Instruction::IncR16(r) => {
+                let v = self.read_r16(r);
+                self.write_r16(r, v.wrapping_add(1));
+                8
+            }
+            Instruction::DecR16(r) => {
+                let v = self.read_r16(r);
+                self.write_r16(r, v.wrapping_sub(1));
+                8
+            }
+        }
+    }
+
+    fn indirect_address(&mut self, ind: Indirect, bus: &Bus) -> (u16, u8) {
+        match ind {
+            Indirect::BC => (self.registers.bc(), 8),
+            Indirect::DE => (self.registers.de(), 8),
+            Indirect::HlInc => {
+                let hl = self.registers.hl();
+                self.registers.set_hl(hl.wrapping_add(1));
+                (hl, 8)
+            }
+            Indirect::HlDec => {
+                let hl = self.registers.hl();
+                self.registers.set_hl(hl.wrapping_sub(1));
+                (hl, 8)
+            }
+            Indirect::HighC => (0xFF00 | self.registers.c as u16, 8),
+            Indirect::HighImm => (0xFF00 | self.fetch_u8(bus) as u16, 12),
+            Indirect::Imm => (self.fetch_u16(bus), 16),
         }
     }
 
