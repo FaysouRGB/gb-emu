@@ -1,6 +1,6 @@
 use super::Cpu;
 use super::alu;
-use super::instruction::{AluOp, Condition, Instruction, R8};
+use super::instruction::{AluOp, Condition, Instruction, R8, R16, R16Stack};
 use crate::bus::Bus;
 
 impl Cpu {
@@ -68,6 +68,52 @@ impl Cpu {
                 self.write_r8(r, result, bus);
                 if r == R8::HlIndirect { 12 } else { 4 }
             }
+            Instruction::LdR16Imm(r) => {
+                let value = self.fetch_u16(bus);
+                self.write_r16(r, value);
+                12
+            }
+            Instruction::Push(r) => {
+                let value = match r {
+                    R16Stack::AF => self.registers.af(),
+                    R16Stack::BC => self.registers.bc(),
+                    R16Stack::DE => self.registers.de(),
+                    R16Stack::HL => self.registers.hl(),
+                };
+                self.push_u16(value, bus);
+                16
+            }
+            Instruction::Pop(r) => {
+                let value = self.pop_u16(bus);
+                match r {
+                    R16Stack::AF => self.registers.set_af(value),
+                    R16Stack::BC => self.registers.set_bc(value),
+                    R16Stack::DE => self.registers.set_de(value),
+                    R16Stack::HL => self.registers.set_hl(value),
+                }
+                12
+            }
+            Instruction::Call(condition) => {
+                let address = self.fetch_u16(bus);
+                if self.condition_met(condition) {
+                    self.push_u16(self.pc, bus);
+                    self.pc = address;
+                    24
+                } else {
+                    12
+                }
+            }
+            Instruction::Ret(condition) => {
+                if condition == Condition::Always {
+                    self.pc = self.pop_u16(bus);
+                    16
+                } else if self.condition_met(condition) {
+                    self.pc = self.pop_u16(bus);
+                    20
+                } else {
+                    8
+                }
+            }
         }
     }
 
@@ -124,5 +170,39 @@ impl Cpu {
             R8::HlIndirect => bus.write(self.registers.hl(), value),
             R8::A => self.registers.a = value,
         }
+    }
+
+    fn read_r16(&self, r: R16) -> u16 {
+        match r {
+            R16::BC => self.registers.bc(),
+            R16::DE => self.registers.de(),
+            R16::HL => self.registers.hl(),
+            R16::SP => self.sp,
+        }
+    }
+
+    fn write_r16(&mut self, r: R16, value: u16) {
+        match r {
+            R16::BC => self.registers.set_bc(value),
+            R16::DE => self.registers.set_de(value),
+            R16::HL => self.registers.set_hl(value),
+            R16::SP => self.sp = value,
+        }
+    }
+
+    fn push_u16(&mut self, value: u16, bus: &mut Bus) {
+        let [hi, lo] = value.to_be_bytes();
+        self.sp = self.sp.wrapping_sub(1);
+        bus.write(self.sp, hi);
+        self.sp = self.sp.wrapping_sub(1);
+        bus.write(self.sp, lo);
+    }
+
+    fn pop_u16(&mut self, bus: &Bus) -> u16 {
+        let lo = bus.read(self.sp);
+        self.sp = self.sp.wrapping_add(1);
+        let hi = bus.read(self.sp);
+        self.sp = self.sp.wrapping_add(1);
+        u16::from_le_bytes([lo, hi])
     }
 }

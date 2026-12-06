@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 mod alu;
 mod execute;
 mod instruction;
@@ -18,6 +16,17 @@ pub(crate) struct Cpu {
 }
 
 impl Cpu {
+    pub(crate) fn post_boot() -> Self {
+        let mut cpu = Cpu::default();
+        cpu.registers.set_af(0x01B0);
+        cpu.registers.set_bc(0x0013);
+        cpu.registers.set_de(0x00D8);
+        cpu.registers.set_hl(0x014D);
+        cpu.sp = 0xFFFE;
+        cpu.pc = 0x0100;
+        cpu
+    }
+
     pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
         if self.halted {
             return 4;

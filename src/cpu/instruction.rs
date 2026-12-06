@@ -10,11 +10,20 @@ pub(crate) enum Instruction {
     JpHl,
     Inc(R8),
     Dec(R8),
+    LdR16Imm(R16),
+    Push(R16Stack),
+    Pop(R16Stack),
+    Call(Condition),
+    Ret(Condition),
 }
 
 impl Instruction {
     pub(crate) fn decode(opcode: u8) -> Option<Self> {
         match opcode {
+            0xCD => Some(Instruction::Call(Condition::Always)),
+            0xC4 | 0xCC | 0xD4 | 0xDC => Some(Instruction::Call(Condition::from_bits(opcode >> 3))),
+            0xC9 => Some(Instruction::Ret(Condition::Always)),
+            0xC0 | 0xC8 | 0xD0 | 0xD8 => Some(Instruction::Ret(Condition::from_bits(opcode >> 3))),
             0x18 => Some(Instruction::Jr(Condition::Always)),
             0x20 | 0x28 | 0x30 | 0x38 => Some(Instruction::Jr(Condition::from_bits(opcode >> 3))),
             0x76 => Some(Instruction::Halt),
@@ -40,6 +49,15 @@ impl Instruction {
             }
             _ if opcode & 0b1100_0111 == 0b0000_0101 => {
                 Some(Instruction::Dec(R8::from_bits(opcode >> 3)))
+            }
+            _ if opcode & 0b1100_1111 == 0b0000_0001 => {
+                Some(Instruction::LdR16Imm(R16::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_1111 == 0b1100_0001 => {
+                Some(Instruction::Pop(R16Stack::from_bits(opcode >> 4)))
+            }
+            _ if opcode & 0b1100_1111 == 0b1100_0101 => {
+                Some(Instruction::Push(R16Stack::from_bits(opcode >> 4)))
             }
             _ => None,
         }
@@ -100,6 +118,44 @@ impl R8 {
             5 => R8::L,
             6 => R8::HlIndirect,
             _ => R8::A,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum R16 {
+    BC,
+    DE,
+    HL,
+    SP,
+}
+
+impl R16 {
+    fn from_bits(bits: u8) -> Self {
+        match bits & 0b11 {
+            0 => R16::BC,
+            1 => R16::DE,
+            2 => R16::HL,
+            _ => R16::SP,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum R16Stack {
+    BC,
+    DE,
+    HL,
+    AF,
+}
+
+impl R16Stack {
+    fn from_bits(bits: u8) -> Self {
+        match bits & 0b11 {
+            0 => R16Stack::BC,
+            1 => R16Stack::DE,
+            2 => R16Stack::HL,
+            _ => R16Stack::AF,
         }
     }
 }

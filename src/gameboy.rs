@@ -1,10 +1,18 @@
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 
-#[derive(Default)]
 pub(crate) struct GameBoy {
     cpu: Cpu,
     bus: Bus,
+}
+
+impl Default for GameBoy {
+    fn default() -> Self {
+        Self {
+            cpu: Cpu::post_boot(),
+            bus: Bus::default(),
+        }
+    }
 }
 
 impl GameBoy {
@@ -16,5 +24,9 @@ impl GameBoy {
         let _cycles = self.cpu.step(&mut self.bus);
         // later: self.ppu.tick(_cycles, &mut self.bus);
         // later: self.timer.tick(_cycles, &mut self.bus);
+    }
+
+    pub(crate) fn serial(&self) -> &[u8] {
+        &self.bus.serial
     }
 }

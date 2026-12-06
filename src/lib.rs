@@ -27,6 +27,10 @@ impl Emulator {
     pub fn step(&mut self) {
         self.gameboy.step();
     }
+
+    pub fn serial_output(&self) -> String {
+        String::from_utf8_lossy(self.gameboy.serial()).into_owned()
+    }
 }
 
 impl Default for Emulator {
