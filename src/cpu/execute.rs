@@ -6,6 +6,19 @@ use crate::bus::Bus;
 impl Cpu {
     pub(super) fn execute(&mut self, instruction: Instruction, bus: &mut Bus) -> u8 {
         match instruction {
+            Instruction::Ld(dst, src) => {
+                let value = self.read_r8(src, bus);
+                self.write_r8(dst, value, bus);
+                if dst == R8::HlIndirect || src == R8::HlIndirect {
+                    8
+                } else {
+                    4
+                }
+            }
+            Instruction::Halt => {
+                self.halted = true;
+                4
+            }
             Instruction::Alu(op, operand) => {
                 let value = self.read_r8(operand, bus);
                 self.alu(op, value);

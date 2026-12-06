@@ -14,10 +14,15 @@ pub(crate) struct Cpu {
     registers: Registers,
     pc: u16,
     sp: u16,
+    halted: bool,
 }
 
 impl Cpu {
     pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
+        if self.halted {
+            return 4;
+        }
+
         let opcode_address = self.pc;
         let opcode = self.fetch_u8(bus);
 
@@ -126,5 +131,28 @@ mod tests {
     #[should_panic(expected = "Unknown instruction 0xD3")]
     fn unknown_opcode_panics() {
         run_one(&[0xD3], |_| {});
+    }
+
+    #[test]
+    fn ld_b_c() {
+        let (cpu, _, cycles) = run_one(&[0x41], |cpu| cpu.registers.c = 0x99);
+        assert_eq!(cpu.registers.b, 0x99);
+        assert_eq!(cycles, 4);
+    }
+
+    #[test]
+    fn ld_hl_indirect_a_writes_memory() {
+        let (_, bus, cycles) = run_one(&[0x77], |cpu| {
+            cpu.registers.a = 0x42;
+            cpu.registers.set_hl(0xC000);
+        });
+        assert_eq!(bus.read(0xC000), 0x42);
+        assert_eq!(cycles, 8);
+    }
+
+    #[test]
+    fn opcode_0x76_is_halt_not_ld() {
+        let (cpu, _, _) = run_one(&[0x76], |_| {});
+        assert!(cpu.halted);
     }
 }

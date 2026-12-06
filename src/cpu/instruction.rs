@@ -1,5 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Instruction {
+    Ld(R8, R8),
+    Halt,
     Alu(AluOp, R8),
     Jp(Condition),
     JpHl,
@@ -8,6 +10,11 @@ pub(crate) enum Instruction {
 impl Instruction {
     pub(crate) fn decode(opcode: u8) -> Option<Self> {
         match opcode {
+            0x76 => Some(Instruction::Halt),
+            0x40..=0x7F => Some(Instruction::Ld(
+                R8::from_bits(opcode >> 3),
+                R8::from_bits(opcode),
+            )),
             0x80..=0xBF => Some(Instruction::Alu(
                 AluOp::from_bits(opcode >> 3),
                 R8::from_bits(opcode),
