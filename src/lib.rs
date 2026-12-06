@@ -1,33 +1,36 @@
 mod bus;
 mod cpu;
+mod gameboy;
 
-use cpu::Cpu;
+use gameboy::GameBoy;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct Emulator {
-    cpu: Cpu,
+    gameboy: GameBoy,
 }
 
 #[wasm_bindgen]
 impl Emulator {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
+        console_error_panic_hook::set_once();
         Self {
-            cpu: Cpu::default(),
+            gameboy: GameBoy::default(),
         }
     }
 
     pub fn load_rom(&mut self, rom: &[u8]) {
-        self.cpu.load_rom(rom);
+        self.gameboy.load_rom(rom);
     }
 
     pub fn step(&mut self) {
-        self.cpu.step();
+        self.gameboy.step();
     }
 }
 
-#[wasm_bindgen]
-pub fn greet() -> String {
-    "Hello from Rust!".into()
+impl Default for Emulator {
+    fn default() -> Self {
+        Self::new()
+    }
 }

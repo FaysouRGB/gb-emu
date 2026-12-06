@@ -1,122 +1,130 @@
+#![allow(dead_code)]
+
+mod alu;
+mod execute;
 mod instruction;
 mod registers;
 
-use crate::bus::MemoryBus;
-use instruction::{Instruction, JumpTest, Reg8};
+use crate::bus::Bus;
+use instruction::Instruction;
 use registers::Registers;
 
 #[derive(Default)]
-pub(super) struct Cpu {
+pub(crate) struct Cpu {
     registers: Registers,
     pc: u16,
-    bus: MemoryBus,
+    sp: u16,
 }
 
 impl Cpu {
-    pub(super) fn load_rom(&mut self, rom: &[u8]) {
-        for (i, &byte) in rom.iter().enumerate() {
-            self.bus.write_byte(i as u16, byte);
-        }
-    }
+    pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
+        let opcode_address = self.pc;
+        let opcode = self.fetch_u8(bus);
 
-    pub(super) fn step(&mut self) {
-        let mut instruction_byte = self.bus.read_byte(self.pc);
-        let prefixed = instruction_byte == 0xCB;
-        if prefixed {
-            instruction_byte = self.bus.read_byte(self.pc.wrapping_add(1));
-        }
-
-        let next_pc = if let Some(instruction) = Instruction::from_byte(instruction_byte, prefixed)
-        {
-            self.execute(instruction)
+        let instruction = if opcode == 0xCB {
+            let cb_opcode = self.fetch_u8(bus);
+            Instruction::decode_cb(cb_opcode).unwrap_or_else(|| {
+                panic!("Unknown instruction 0xCB 0x{cb_opcode:02X} at 0x{opcode_address:04X}")
+            })
         } else {
-            let description = if prefixed {
-                format!("0xCB 0x{:02X}", instruction_byte)
-            } else {
-                format!("0x{:02X}", instruction_byte)
-            };
-            panic!(
-                "Unknown instruction at PC=0x{:04X}: {}",
-                self.pc, description
-            );
+            Instruction::decode(opcode).unwrap_or_else(|| {
+                panic!("Unknown instruction 0x{opcode:02X} at 0x{opcode_address:04X}")
+            })
         };
 
-        self.pc = next_pc;
+        self.execute(instruction, bus)
     }
 
-    fn execute(&mut self, instruction: Instruction) -> u16 {
-        match instruction {
-            Instruction::Add(target) => {
-                let value = self.read_reg8(target);
-                self.registers.a = self.add(value);
-                self.pc.wrapping_add(1)
-            }
-            Instruction::Jp(test) => {
-                if self.condition_met(test) {
-                    self.read_u16_at(self.pc.wrapping_add(1))
-                } else {
-                    self.pc.wrapping_add(3)
-                }
-            }
-            Instruction::JpHl => self.registers.get_hl(),
-        }
+    fn fetch_u8(&mut self, bus: &Bus) -> u8 {
+        let byte = bus.read(self.pc);
+        self.pc = self.pc.wrapping_add(1);
+        byte
     }
 
-    fn read_u16_at(&self, address: u16) -> u16 {
-        let lo = self.bus.read_byte(address);
-        let hi = self.bus.read_byte(address.wrapping_add(1));
+    fn fetch_u16(&mut self, bus: &Bus) -> u16 {
+        let lo = self.fetch_u8(bus);
+        let hi = self.fetch_u8(bus);
         u16::from_le_bytes([lo, hi])
     }
+}
 
-    fn condition_met(&self, test: JumpTest) -> bool {
-        let f = self.registers.f;
-        match test {
-            JumpTest::NotZero => !f.z,
-            JumpTest::Zero => f.z,
-            JumpTest::NotCarry => !f.c,
-            JumpTest::Carry => f.c,
-            JumpTest::Always => true,
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(super) fn run_one(program: &[u8], setup: impl FnOnce(&mut Cpu)) -> (Cpu, Bus, u8) {
+        let mut bus = Bus::default();
+        bus.load_rom(program);
+        let mut cpu = Cpu::default();
+        setup(&mut cpu);
+        let cycles = cpu.step(&mut bus);
+        (cpu, bus, cycles)
     }
 
-    fn add(&mut self, value: u8) -> u8 {
-        let (new_value, did_overflow) = self.registers.a.overflowing_add(value);
-        self.registers.f.z = new_value == 0;
-        self.registers.f.n = false;
-        self.registers.f.h = (self.registers.a & 0x0F) + (value & 0x0F) > 0x0F;
-        self.registers.f.c = did_overflow;
-        new_value
+    #[test]
+    fn add_a_b() {
+        let (cpu, _, cycles) = run_one(&[0x80], |cpu| {
+            cpu.registers.a = 0x0F;
+            cpu.registers.b = 0x01;
+        });
+        assert_eq!(cpu.registers.a, 0x10);
+        assert!(cpu.registers.f.h);
+        assert!(!cpu.registers.f.z);
+        assert_eq!(cpu.pc, 1);
+        assert_eq!(cycles, 4);
     }
 
-    fn read_reg8(&self, reg: Reg8) -> u8 {
-        match reg {
-            Reg8::B => self.registers.b,
-            Reg8::C => self.registers.c,
-            Reg8::D => self.registers.d,
-            Reg8::E => self.registers.e,
-            Reg8::H => self.registers.h,
-            Reg8::L => self.registers.l,
-            Reg8::HlIndirect => {
-                let address = self.registers.get_hl();
-                self.bus.read_byte(address)
-            }
-            Reg8::A => self.registers.a,
-        }
+    #[test]
+    fn xor_a_clears_a_and_sets_zero() {
+        let (cpu, _, _) = run_one(&[0xAF], |cpu| cpu.registers.a = 0x42);
+        assert_eq!(cpu.registers.a, 0);
+        assert!(cpu.registers.f.z);
     }
 
-    fn write_reg8(&mut self, reg: Reg8, value: u8) {
-        match reg {
-            Reg8::B => self.registers.b = value,
-            Reg8::C => self.registers.c = value,
-            Reg8::D => self.registers.d = value,
-            Reg8::E => self.registers.e = value,
-            Reg8::H => self.registers.h = value,
-            Reg8::L => self.registers.l = value,
-            Reg8::HlIndirect => {
-                let address = self.registers.get_hl();
-                self.bus.write_byte(address, value);
-            }
-            Reg8::A => self.registers.a = value,
-        }
+    #[test]
+    fn cp_sets_flags_without_changing_a() {
+        let (cpu, _, _) = run_one(&[0xB8], |cpu| {
+            cpu.registers.a = 0x05;
+            cpu.registers.b = 0x05;
+        });
+        assert_eq!(cpu.registers.a, 0x05);
+        assert!(cpu.registers.f.z);
+        assert!(cpu.registers.f.n);
+    }
+
+    #[test]
+    fn alu_reads_memory_at_hl() {
+        let (cpu, _, cycles) = run_one(&[0x86, 0x22], |cpu| {
+            cpu.registers.a = 0x10;
+            cpu.registers.set_hl(0x0001);
+        });
+        assert_eq!(cpu.registers.a, 0x32);
+        assert_eq!(cycles, 8);
+    }
+
+    #[test]
+    fn jp_always() {
+        let (cpu, _, cycles) = run_one(&[0xC3, 0x34, 0x12], |_| {});
+        assert_eq!(cpu.pc, 0x1234);
+        assert_eq!(cycles, 16);
+    }
+
+    #[test]
+    fn jp_nz_not_taken_skips_operand() {
+        let (cpu, _, cycles) = run_one(&[0xC2, 0x34, 0x12], |cpu| cpu.registers.f.z = true);
+        assert_eq!(cpu.pc, 3);
+        assert_eq!(cycles, 12);
+    }
+
+    #[test]
+    fn jp_hl() {
+        let (cpu, _, _) = run_one(&[0xE9], |cpu| cpu.registers.set_hl(0xC000));
+        assert_eq!(cpu.pc, 0xC000);
+    }
+
+    #[test]
+    #[should_panic(expected = "Unknown instruction 0xD3")]
+    fn unknown_opcode_panics() {
+        run_one(&[0xD3], |_| {});
     }
 }
