@@ -211,4 +211,51 @@ mod tests {
         assert!(cpu.registers.f.z); // A == 8
         assert_eq!(cpu.pc, 7);
     }
+
+    #[test]
+    fn jr_forward() {
+        let (cpu, _, cycles) = run_one(&[0x18, 0x05], |_| {});
+        assert_eq!(cpu.pc, 2 + 5);
+        assert_eq!(cycles, 12);
+    }
+
+    #[test]
+    fn jr_backward_to_itself() {
+        let (cpu, _, _) = run_one(&[0x18, 0xFE], |_| {});
+        assert_eq!(cpu.pc, 0);
+    }
+
+    #[test]
+    fn jr_nz_not_taken() {
+        let (cpu, _, cycles) = run_one(&[0x20, 0x05], |cpu| cpu.registers.f.z = true);
+        assert_eq!(cpu.pc, 2);
+        assert_eq!(cycles, 8);
+    }
+
+    #[test]
+    fn inc_hl_indirect_writes_memory() {
+        let mut bus = Bus::default();
+        bus.load_rom(&[0x34]);
+        bus.write(0xC000, 0x41);
+        let mut cpu = Cpu::default();
+        cpu.registers.set_hl(0xC000);
+        let cycles = cpu.step(&mut bus);
+        assert_eq!(bus.read(0xC000), 0x42);
+        assert_eq!(cycles, 12);
+    }
+
+    #[test]
+    fn countdown_loop() {
+        let (cpu, _) = run(
+            &[
+                0x06, 0x03, // 0: LD B, 3
+                0x05, // 2: DEC B
+                0x20, 0xFD, // 3: JR NZ, -3
+            ],
+            1 + 3 * 2,
+        );
+        assert_eq!(cpu.registers.b, 0);
+        assert!(cpu.registers.f.z);
+        assert_eq!(cpu.pc, 5);
+    }
 }

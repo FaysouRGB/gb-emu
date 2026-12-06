@@ -6,12 +6,17 @@ pub(crate) enum Instruction {
     Alu(AluOp, R8),
     AluImm(AluOp),
     Jp(Condition),
+    Jr(Condition),
     JpHl,
+    Inc(R8),
+    Dec(R8),
 }
 
 impl Instruction {
     pub(crate) fn decode(opcode: u8) -> Option<Self> {
         match opcode {
+            0x18 => Some(Instruction::Jr(Condition::Always)),
+            0x20 | 0x28 | 0x30 | 0x38 => Some(Instruction::Jr(Condition::from_bits(opcode >> 3))),
             0x76 => Some(Instruction::Halt),
             0x40..=0x7F => Some(Instruction::Ld(
                 R8::from_bits(opcode >> 3),
@@ -29,6 +34,12 @@ impl Instruction {
             }
             _ if opcode & 0b1100_0111 == 0b1100_0110 => {
                 Some(Instruction::AluImm(AluOp::from_bits(opcode >> 3)))
+            }
+            _ if opcode & 0b1100_0111 == 0b0000_0100 => {
+                Some(Instruction::Inc(R8::from_bits(opcode >> 3)))
+            }
+            _ if opcode & 0b1100_0111 == 0b0000_0101 => {
+                Some(Instruction::Dec(R8::from_bits(opcode >> 3)))
             }
             _ => None,
         }

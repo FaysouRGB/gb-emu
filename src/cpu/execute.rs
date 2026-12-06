@@ -43,9 +43,30 @@ impl Cpu {
                     12
                 }
             }
+            Instruction::Jr(condition) => {
+                let offset = self.fetch_u8(bus) as i8;
+                if self.condition_met(condition) {
+                    self.pc = self.pc.wrapping_add_signed(offset as i16);
+                    12
+                } else {
+                    8
+                }
+            }
             Instruction::JpHl => {
                 self.pc = self.registers.hl();
                 4
+            }
+            Instruction::Inc(r) => {
+                let value = self.read_r8(r, bus);
+                let result = alu::inc(value, &mut self.registers.f);
+                self.write_r8(r, result, bus);
+                if r == R8::HlIndirect { 12 } else { 4 }
+            }
+            Instruction::Dec(r) => {
+                let value = self.read_r8(r, bus);
+                let result = alu::dec(value, &mut self.registers.f);
+                self.write_r8(r, result, bus);
+                if r == R8::HlIndirect { 12 } else { 4 }
             }
         }
     }

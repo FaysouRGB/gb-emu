@@ -71,6 +71,22 @@ pub(super) fn or(a: u8, value: u8, f: &mut Flags) -> u8 {
     result
 }
 
+pub(super) fn inc(value: u8, f: &mut Flags) -> u8 {
+    let result = value.wrapping_add(1);
+    f.z = result == 0;
+    f.n = false;
+    f.h = (value & 0x0F) + 1 > 0x0F;
+    result
+}
+
+pub(super) fn dec(value: u8, f: &mut Flags) -> u8 {
+    let result = value.wrapping_sub(1);
+    f.z = result == 0;
+    f.n = true;
+    f.h = (value & 0x0F) == 0;
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +157,34 @@ mod tests {
                 c: false
             }
         );
+    }
+
+    #[test]
+    fn inc_wraps_and_keeps_carry() {
+        let mut f = Flags {
+            c: true,
+            ..Flags::default()
+        };
+        assert_eq!(inc(0xFF, &mut f), 0x00);
+        assert!(f.z && f.h && !f.n);
+        assert!(f.c);
+    }
+
+    #[test]
+    fn dec_half_borrow_and_keeps_carry() {
+        let mut f = Flags {
+            c: true,
+            ..Flags::default()
+        };
+        assert_eq!(dec(0x10, &mut f), 0x0F);
+        assert!(f.h && f.n && !f.z);
+        assert!(f.c);
+    }
+
+    #[test]
+    fn dec_to_zero_sets_z() {
+        let mut f = Flags::default();
+        assert_eq!(dec(0x01, &mut f), 0x00);
+        assert!(f.z);
     }
 }
