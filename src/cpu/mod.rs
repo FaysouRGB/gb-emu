@@ -14,6 +14,7 @@ pub(crate) struct Cpu {
     sp: u16,
     halted: bool,
     ime: bool,
+    ei_delay: bool,
 }
 
 impl Cpu {
@@ -29,9 +30,19 @@ impl Cpu {
     }
 
     pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
+        let pending = bus.pending_interrupts();
         if self.halted {
-            return 4;
+            if pending == 0 {
+                return 4;
+            }
+            self.halted = false;
         }
+
+        if self.ime && pending != 0 {
+            return self.service_interrupt(pending, bus);
+        }
+
+        let ei_was_pending = std::mem::take(&mut self.ei_delay);
 
         let opcode_address = self.pc;
         let opcode = self.fetch_u8(bus);
@@ -47,7 +58,11 @@ impl Cpu {
             })
         };
 
-        self.execute(instruction, bus)
+        let cycles = self.execute(instruction, bus);
+        if ei_was_pending && instruction != Instruction::Di {
+            self.ime = true;
+        }
+        cycles
     }
 
     fn fetch_u8(&mut self, bus: &Bus) -> u8 {

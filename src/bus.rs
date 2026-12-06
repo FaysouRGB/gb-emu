@@ -6,9 +6,18 @@ pub(crate) struct Bus {
 impl Bus {
     pub(crate) fn read(&self, address: u16) -> u8 {
         match address {
-            0xFF44 => 0x90, // LY: pretend we're always in VBlank (no PPU yet)
+            0xFF44 => 0x90,
+            0xFF0F => self.memory[0xFF0F] | 0xE0,
             _ => self.memory[address as usize],
         }
+    }
+
+    pub(crate) fn pending_interrupts(&self) -> u8 {
+        self.memory[0xFFFF] & self.memory[0xFF0F] & 0x1F
+    }
+
+    pub(crate) fn clear_interrupt(&mut self, bit: u8) {
+        self.memory[0xFF0F] &= !(1 << bit);
     }
 
     pub(crate) fn write(&mut self, address: u16, value: u8) {

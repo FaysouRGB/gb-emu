@@ -124,7 +124,7 @@ impl Cpu {
                 4
             }
             Instruction::Ei => {
-                self.ime = true;
+                self.ei_delay = true;
                 4
             }
             Instruction::LdIndA(ind) => {
@@ -260,6 +260,15 @@ impl Cpu {
                 4
             }
         }
+    }
+
+    pub(super) fn service_interrupt(&mut self, pending: u8, bus: &mut Bus) -> u8 {
+        let bit = pending.trailing_zeros() as u8;
+        bus.clear_interrupt(bit);
+        self.ime = false;
+        self.push_u16(self.pc, bus);
+        self.pc = 0x0040 + 8 * bit as u16;
+        20
     }
 
     fn sp_plus_e(&mut self, bus: &Bus) -> u16 {
