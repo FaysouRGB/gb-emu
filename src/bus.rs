@@ -1,38 +1,71 @@
 use crate::timer::Timer;
 
+/// Memory map:
+///   0000–7FFF  cartridge ROM
+///   8000–9FFF  VRAM            (moves into the PPU later)
+///   A000–BFFF  cartridge RAM
+///   C000–DFFF  work RAM
+///   E000–FDFF  echo of C000–DDFF
+///   FE00–FE9F  OAM (sprites)   (moves into the PPU later)
+///   FEA0–FEFF  unusable
+///   FF00–FF7F  I/O registers
+///   FF80–FFFE  high RAM
+///   FFFF       IE
 pub(crate) struct Bus {
-    memory: Box<[u8]>,
-    pub(crate) serial: Vec<u8>,
+    rom: Vec<u8>,
+    vram: [u8; 0x2000],
+    eram: [u8; 0x2000],
+    wram: [u8; 0x2000],
+    oam: [u8; 0xA0],
+    io: [u8; 0x80],
+    hram: [u8; 0x7F],
+    ie: u8,
+    if_: u8,
     timer: Timer,
+    pub(crate) serial: Vec<u8>,
 }
 
 impl Bus {
     pub(crate) fn read(&self, address: u16) -> u8 {
+        let a = address as usize;
         match address {
-            0xFF44 => 0x90,
-            0xFF0F => self.memory[0xFF0F] | 0xE0,
+            0x0000..=0x7FFF => self.rom.get(a).copied().unwrap_or(0xFF),
+            0x8000..=0x9FFF => self.vram[a - 0x8000],
+            0xA000..=0xBFFF => self.eram[a - 0xA000],
+            0xC000..=0xDFFF => self.wram[a - 0xC000],
+            0xE000..=0xFDFF => self.wram[a - 0xE000],
+            0xFE00..=0xFE9F => self.oam[a - 0xFE00],
+            0xFEA0..=0xFEFF => 0xFF,
             0xFF04..=0xFF07 => self.timer.read(address),
-            _ => self.memory[address as usize],
+            0xFF0F => self.if_ | 0xE0,
+            0xFF44 => 0x90, // LY: fake "always in VBlank" until the PPU exists
+            0xFF00..=0xFF7F => self.io[a - 0xFF00],
+            0xFF80..=0xFFFE => self.hram[a - 0xFF80],
+            0xFFFF => self.ie,
         }
-    }
-
-    pub(crate) fn pending_interrupts(&self) -> u8 {
-        self.memory[0xFFFF] & self.memory[0xFF0F] & 0x1F
-    }
-
-    pub(crate) fn clear_interrupt(&mut self, bit: u8) {
-        self.memory[0xFF0F] &= !(1 << bit);
     }
 
     pub(crate) fn write(&mut self, address: u16, value: u8) {
-        if let 0xFF04..=0xFF07 = address {
-            self.timer.write(address, value);
-            return;
+        let a = address as usize;
+        match address {
+            0x0000..=0x7FFF => {} // ROM is read-only (later: MBC bank switching)
+            0x8000..=0x9FFF => self.vram[a - 0x8000] = value,
+            0xA000..=0xBFFF => self.eram[a - 0xA000] = value,
+            0xC000..=0xDFFF => self.wram[a - 0xC000] = value,
+            0xE000..=0xFDFF => self.wram[a - 0xE000] = value,
+            0xFE00..=0xFE9F => self.oam[a - 0xFE00] = value,
+            0xFEA0..=0xFEFF => {}
+            0xFF04..=0xFF07 => self.timer.write(address, value),
+            0xFF0F => self.if_ = value & 0x1F,
+            0xFF00..=0xFF7F => {
+                if address == 0xFF02 && value == 0x81 {
+                    self.serial.push(self.io[0x01]);
+                }
+                self.io[a - 0xFF00] = value;
+            }
+            0xFF80..=0xFFFE => self.hram[a - 0xFF80] = value,
+            0xFFFF => self.ie = value,
         }
-        if address == 0xFF02 && value == 0x81 {
-            self.serial.push(self.memory[0xFF01]);
-        }
-        self.memory[address as usize] = value;
     }
 
     pub(crate) fn tick(&mut self, cycles: u8) {
@@ -41,23 +74,38 @@ impl Bus {
         }
     }
 
+    pub(crate) fn pending_interrupts(&self) -> u8 {
+        self.ie & self.if_ & 0x1F
+    }
+
     pub(crate) fn request_interrupt(&mut self, bit: u8) {
-        self.memory[0xFF0F] |= 1 << bit;
+        self.if_ |= 1 << bit;
+    }
+
+    pub(crate) fn clear_interrupt(&mut self, bit: u8) {
+        self.if_ &= !(1 << bit);
     }
 
     // TODO: move to a Cartridge once memory banking (MBC) is needed.
     pub(crate) fn load_rom(&mut self, rom: &[u8]) {
-        let len = rom.len().min(self.memory.len());
-        self.memory[..len].copy_from_slice(&rom[..len]);
+        self.rom = rom.to_vec();
     }
 }
 
 impl Default for Bus {
     fn default() -> Self {
         Self {
-            memory: vec![0; 0x10000].into_boxed_slice(),
-            serial: Vec::new(),
+            rom: Vec::new(),
+            vram: [0; 0x2000],
+            eram: [0; 0x2000],
+            wram: [0; 0x2000],
+            oam: [0; 0xA0],
+            io: [0; 0x80],
+            hram: [0; 0x7F],
+            ie: 0,
+            if_: 0,
             timer: Timer::default(),
+            serial: Vec::new(),
         }
     }
 }
