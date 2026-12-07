@@ -38,8 +38,8 @@ impl Bus {
             0xFE00..=0xFE9F => self.oam[a - 0xFE00],
             0xFEA0..=0xFEFF => 0xFF,
             0xFF04..=0xFF07 => self.timer.read(address),
+            0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(address),
             0xFF0F => self.if_ | 0xE0,
-            0xFF44 => self.ppu.ly(),
             0xFF00..=0xFF7F => self.io[a - 0xFF00],
             0xFF80..=0xFFFE => self.hram[a - 0xFF80],
             0xFFFF => self.ie,
@@ -57,6 +57,7 @@ impl Bus {
             0xFE00..=0xFE9F => self.oam[a - 0xFE00] = value,
             0xFEA0..=0xFEFF => {}
             0xFF04..=0xFF07 => self.timer.write(address, value),
+            0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.write(address, value),
             0xFF0F => self.if_ = value & 0x1F,
             0xFF00..=0xFF7F => {
                 if address == 0xFF02 && value == 0x81 {
