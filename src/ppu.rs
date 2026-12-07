@@ -49,21 +49,32 @@ impl Ppu {
         &self.framebuffer
     }
 
-    fn draw_tile_viewer(&mut self) {
-        for tile_y in 0..HEIGHT / 8 {
-            // 18 rows of tiles
-            for tile_x in 0..WIDTH / 8 {
-                // 20 tiles per row
-                let tile = tile_y * (WIDTH / 8) + tile_x;
-                for y in 0..8 {
-                    for x in 0..8 {
-                        let id = self.tile_pixel(tile, x, y);
-                        let px = tile_x * 8 + x;
-                        let py = tile_y * 8 + y;
-                        self.framebuffer[py * WIDTH + px] = Self::shade(self.bgp, id);
-                    }
-                }
-            }
+    fn render_line(&mut self) {
+        let y = self.ly as usize;
+        if self.lcdc & 0x01 == 0 {
+            self.framebuffer[y * WIDTH..(y + 1) * WIDTH].fill(0);
+            return;
+        }
+        let map_base = if self.lcdc & 0x08 != 0 {
+            0x1C00
+        } else {
+            0x1800
+        };
+        let bg_y = self.ly.wrapping_add(self.scy) as usize;
+        for x in 0..WIDTH {
+            let bg_x = (x as u8).wrapping_add(self.scx) as usize;
+            let map_index = map_base + (bg_y / 8) * 32 + bg_x / 8;
+            let tile = self.tile_number(self.vram[map_index]);
+            let id = self.tile_pixel(tile, bg_x % 8, bg_y % 8);
+            self.framebuffer[y * WIDTH + x] = Self::shade(self.bgp, id);
+        }
+    }
+
+    fn tile_number(&self, index: u8) -> usize {
+        if self.lcdc & 0x10 != 0 {
+            index as usize
+        } else {
+            (256 + index as i8 as i16) as usize
         }
     }
 
@@ -162,12 +173,14 @@ impl Ppu {
         }
         for _ in 0..cycles {
             self.dot += 1;
+            if self.dot == 252 && self.ly < 144 {
+                self.render_line();
+            }
             if self.dot == 456 {
                 self.dot = 0;
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 144 {
-                    interrupts |= 0b01; // VBlank
-                    self.draw_tile_viewer();
+                    interrupts |= 0b01; // VBlank 
                 }
             }
             let line = self.stat_line();
