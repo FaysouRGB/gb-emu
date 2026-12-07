@@ -18,6 +18,7 @@ pub(crate) struct Ppu {
     obp1: u8,
     wy: u8,
     wx: u8,
+    window_line: u8,
 }
 
 /// The state the boot ROM leaves the PPU in (we skip the boot ROM for now).
@@ -40,6 +41,7 @@ impl Default for Ppu {
             obp1: 0,
             wy: 0,
             wx: 0,
+            window_line: 0,
         }
     }
 }
@@ -55,19 +57,37 @@ impl Ppu {
             self.framebuffer[y * WIDTH..(y + 1) * WIDTH].fill(0);
             return;
         }
-        let map_base = if self.lcdc & 0x08 != 0 {
+        let bg_map = if self.lcdc & 0x08 != 0 {
             0x1C00
         } else {
             0x1800
         };
+        let win_map = if self.lcdc & 0x40 != 0 {
+            0x1C00
+        } else {
+            0x1800
+        };
+        let window_on_line = self.lcdc & 0x20 != 0 && self.ly >= self.wy && self.wx <= 166;
         let bg_y = self.ly.wrapping_add(self.scy) as usize;
+
         for x in 0..WIDTH {
-            let bg_x = (x as u8).wrapping_add(self.scx) as usize;
-            let map_index = map_base + (bg_y / 8) * 32 + bg_x / 8;
-            let tile = self.tile_number(self.vram[map_index]);
-            let id = self.tile_pixel(tile, bg_x % 8, bg_y % 8);
+            let id = if window_on_line && x + 7 >= self.wx as usize {
+                self.map_pixel(win_map, x + 7 - self.wx as usize, self.window_line as usize)
+            } else {
+                let bg_x = (x as u8).wrapping_add(self.scx) as usize;
+                self.map_pixel(bg_map, bg_x, bg_y)
+            };
             self.framebuffer[y * WIDTH + x] = Self::shade(self.bgp, id);
         }
+
+        if window_on_line {
+            self.window_line += 1;
+        }
+    }
+
+    fn map_pixel(&self, map_base: usize, px: usize, py: usize) -> u8 {
+        let tile = self.tile_number(self.vram[map_base + (py / 8) * 32 + px / 8]);
+        self.tile_pixel(tile, px % 8, py % 8)
     }
 
     fn tile_number(&self, index: u8) -> usize {
@@ -180,7 +200,8 @@ impl Ppu {
                 self.dot = 0;
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 144 {
-                    interrupts |= 0b01; // VBlank 
+                    interrupts |= 0b01; // VBlank
+                    self.window_line = 0;
                 }
             }
             let line = self.stat_line();
