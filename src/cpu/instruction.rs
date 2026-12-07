@@ -168,15 +168,15 @@ impl Instruction {
         }
     }
 
-    pub(crate) fn decode_cb(opcode: u8) -> Option<Self> {
+    pub(crate) fn decode_cb(opcode: u8) -> Self {
         let r = R8::from_bits(opcode);
         let n = (opcode >> 3) & 0b111;
-        Some(match opcode >> 6 {
+        match opcode >> 6 {
             0 => Instruction::Shift(ShiftOp::from_bits(n), r),
             1 => Instruction::Bit(n, r),
             2 => Instruction::Res(n, r),
             _ => Instruction::Set(n, r),
-        })
+        }
     }
 }
 

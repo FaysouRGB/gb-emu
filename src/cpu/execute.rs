@@ -21,7 +21,11 @@ impl Cpu {
                 if dst == R8::HlIndirect { 12 } else { 8 }
             }
             Instruction::Halt => {
-                self.halted = true;
+                if !self.ime && bus.pending_interrupts() != 0 {
+                    self.halt_bug = true;
+                } else {
+                    self.halted = true;
+                }
                 4
             }
             Instruction::Alu(op, operand) => {

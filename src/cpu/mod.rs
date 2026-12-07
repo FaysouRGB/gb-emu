@@ -13,6 +13,7 @@ pub(crate) struct Cpu {
     pc: u16,
     sp: u16,
     halted: bool,
+    halt_bug: bool,
     ime: bool,
     ei_delay: bool,
 }
@@ -31,27 +32,30 @@ impl Cpu {
 
     pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
         let pending = bus.pending_interrupts();
+        let mut walk_cycles = 0;
         if self.halted {
             if pending == 0 {
                 return 4;
             }
             self.halted = false;
+            walk_cycles = 4;
         }
 
         if self.ime && pending != 0 {
-            return self.service_interrupt(pending, bus);
+            return self.service_interrupt(pending, bus) + walk_cycles;
         }
 
         let ei_was_pending = std::mem::take(&mut self.ei_delay);
 
         let opcode_address = self.pc;
         let opcode = self.fetch_u8(bus);
+        if std::mem::take(&mut self.halt_bug) {
+            self.pc = self.pc.wrapping_sub(1);
+        }
 
         let instruction = if opcode == 0xCB {
             let cb_opcode = self.fetch_u8(bus);
-            Instruction::decode_cb(cb_opcode).unwrap_or_else(|| {
-                panic!("Unknown instruction 0xCB 0x{cb_opcode:02X} at 0x{opcode_address:04X}")
-            })
+            Instruction::decode_cb(cb_opcode)
         } else {
             Instruction::decode(opcode).unwrap_or_else(|| {
                 panic!("Unknown instruction 0x{opcode:02X} at 0x{opcode_address:04X}")
