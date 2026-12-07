@@ -25,6 +25,17 @@ impl Bus {
         self.ppu.framebuffer()
     }
 
+    pub(crate) fn save_data(&self) -> Option<&[u8]> {
+        self.cartridge.save_data()
+    }
+    pub(crate) fn load_save(&mut self, data: &[u8]) {
+        self.cartridge.load_save(data)
+    }
+
+    pub(crate) fn title(&self) -> String {
+        self.cartridge.title()
+    }
+
     pub(crate) fn set_button(&mut self, button: Button, pressed: bool) {
         if self.joypad.set(button, pressed) {
             self.request_interrupt(4);

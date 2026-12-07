@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A Game Boy emulator written in Rust and compiled to WebAssembly.">
+    <meta name="keywords" content="Game Boy, emulator, Rust, WebAssembly">
     <title>Faycal's Gameboy Emulator</title>
 </head>
 
@@ -33,6 +35,30 @@
         const ctx = document.getElementById("screen").getContext("2d");
         let emu = null;
 
+        function saveGame() {
+            if (!emu) return;
+            const ram = emu.save_data();
+            if (ram) localStorage.setItem("save:" + emu.title(), ram.toBase64());
+        }
+
+        function loadGame() {
+            const text = localStorage.getItem("save:" + emu.title());
+            if (text) emu.load_save(Uint8Array.fromBase64(text));
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") saveGame();
+        });
+        window.addEventListener("pagehide", saveGame);
+
+        document.getElementById("rom").addEventListener("change", async (event) => {
+            const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());
+            saveGame();
+            emu = new Emulator();
+            emu.load_rom(bytes);
+            loadGame();
+        });
+
         document.addEventListener("keydown", (e) => {
             const button = KEYS[e.code];
             if (emu && button !== undefined) {
@@ -45,21 +71,29 @@
             if (emu && button !== undefined) emu.release(button);
         });
 
-        document.getElementById("rom").addEventListener("change", async (event) => {
-            const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());
-            emu = new Emulator();
-            emu.load_rom(bytes);
-        });
+        const FRAME_MS = 70224 / 4194304 * 1000;
+        let last = performance.now();
+        let lag = 0;
 
-        function loop() {
-            if (emu) {
-                emu.run_frame();
+        function loop(now) {
+            lag += now - last;
+            last = now;
+            if (lag > 250) lag = FRAME_MS;
+
+            if (emu && lag >= FRAME_MS) {
+                while (lag >= FRAME_MS) {
+                    emu.run_frame();
+                    lag -= FRAME_MS;
+                }
                 const pixels = new Uint8ClampedArray(emu.frame_rgba());
                 ctx.putImageData(new ImageData(pixels, 160, 144), 0, 0);
+            } else if (!emu) {
+                lag = 0;
             }
             requestAnimationFrame(loop);
         }
         requestAnimationFrame(loop);
+
     </script>
 </body>
 

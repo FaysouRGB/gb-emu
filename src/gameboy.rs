@@ -21,6 +21,17 @@ impl GameBoy {
         self.bus.load_rom(rom);
     }
 
+    pub(crate) fn save_data(&self) -> Option<&[u8]> {
+        self.bus.save_data()
+    }
+    pub(crate) fn load_save(&mut self, data: &[u8]) {
+        self.bus.load_save(data)
+    }
+
+    pub(crate) fn title(&self) -> String {
+        self.bus.title()
+    }
+
     pub(crate) fn set_button(&mut self, button: Button, pressed: bool) {
         self.bus.set_button(button, pressed);
     }

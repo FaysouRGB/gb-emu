@@ -26,6 +26,18 @@ impl Emulator {
         }
     }
 
+    pub fn title(&self) -> String {
+        self.gameboy.title()
+    }
+
+    pub fn save_data(&self) -> Option<Vec<u8>> {
+        self.gameboy.save_data().map(|ram| ram.to_vec())
+    }
+
+    pub fn load_save(&mut self, data: &[u8]) {
+        self.gameboy.load_save(data);
+    }
+
     pub fn press(&mut self, button: Button) {
         self.gameboy.set_button(button, true);
     }

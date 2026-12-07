@@ -2,9 +2,17 @@
 name = "gb-emu"
 version = "0.1.0"
 edition = "2024"
+description = "A Game Boy emulator written in Rust and compiled to WebAssembly."
+repository = "https://github.com/FaysouRGB/gb-emu"
+license = "MIT"
 
 [lib]
-crate-type = ["cdylib", "rlib"] # C-compatible for WebAssembly and Rust library (for cargo, etc.)
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
 
 [dependencies]
 console_error_panic_hook = "0.1.7"

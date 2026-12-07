@@ -20,6 +20,7 @@ pub(crate) struct Cartridge {
     rom: Vec<u8>,
     ram: Vec<u8>,
     mbc: Mbc,
+    battery: bool,
 }
 
 impl Cartridge {
@@ -48,10 +49,32 @@ impl Cartridge {
             _ => 0,
         };
 
+        let battery = matches!(rom[0x147], 0x03 | 0x0F | 0x10 | 0x13);
+
         Self {
             rom,
             ram: vec![0; ram_size],
             mbc,
+            battery,
+        }
+    }
+
+    pub(crate) fn title(&self) -> String {
+        let title_bytes = &self.rom[0x134..=0x143];
+        title_bytes
+            .iter()
+            .take_while(|&&b| b != 0)
+            .map(|&b| b as char)
+            .collect()
+    }
+
+    pub(crate) fn save_data(&self) -> Option<&[u8]> {
+        (self.battery && !self.ram.is_empty()).then_some(&self.ram)
+    }
+
+    pub(crate) fn load_save(&mut self, data: &[u8]) {
+        if data.len() == self.ram.len() {
+            self.ram.copy_from_slice(data);
         }
     }
 
