@@ -16,6 +16,7 @@ pub(crate) struct Cpu {
     halt_bug: bool,
     ime: bool,
     ei_delay: bool,
+    cycles: u8,
 }
 
 impl Cpu {
@@ -31,18 +32,24 @@ impl Cpu {
     }
 
     pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
+        self.cycles = 0;
         let pending = bus.pending_interrupts();
-        let mut walk_cycles = 0;
+        let mut woke_up = false;
         if self.halted {
             if pending == 0 {
-                return 4;
+                self.tick(bus);
+                return self.cycles;
             }
             self.halted = false;
-            walk_cycles = 4;
+            woke_up = true;
         }
 
         if self.ime && pending != 0 {
-            return self.service_interrupt(pending, bus) + walk_cycles;
+            if woke_up {
+                self.tick(bus);
+            }
+            self.service_interrupt(pending, bus);
+            return self.cycles;
         }
 
         let ei_was_pending = std::mem::take(&mut self.ei_delay);
@@ -62,20 +69,35 @@ impl Cpu {
             })
         };
 
-        let cycles = self.execute(instruction, bus);
+        self.execute(instruction, bus);
         if ei_was_pending && instruction != Instruction::Di {
             self.ime = true;
         }
-        cycles
+        self.cycles
     }
 
-    fn fetch_u8(&mut self, bus: &Bus) -> u8 {
-        let byte = bus.read(self.pc);
+    fn tick(&mut self, bus: &mut Bus) {
+        bus.tick(4);
+        self.cycles += 4;
+    }
+
+    fn read(&mut self, bus: &mut Bus, address: u16) -> u8 {
+        self.tick(bus);
+        bus.read(address)
+    }
+
+    fn write(&mut self, bus: &mut Bus, address: u16, value: u8) {
+        self.tick(bus);
+        bus.write(address, value);
+    }
+
+    fn fetch_u8(&mut self, bus: &mut Bus) -> u8 {
+        let byte = self.read(bus, self.pc);
         self.pc = self.pc.wrapping_add(1);
         byte
     }
 
-    fn fetch_u16(&mut self, bus: &Bus) -> u16 {
+    fn fetch_u16(&mut self, bus: &mut Bus) -> u16 {
         let lo = self.fetch_u8(bus);
         let hi = self.fetch_u8(bus);
         u16::from_le_bytes([lo, hi])
