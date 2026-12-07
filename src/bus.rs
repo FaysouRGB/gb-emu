@@ -31,6 +31,14 @@ impl Bus {
         }
     }
 
+    fn oam_dma(&mut self, page: u8) {
+        let source = (page as u16) << 8;
+        for i in 0..0xA0 {
+            let byte = self.read(source + i);
+            self.ppu.write(0xFE00 + i, byte);
+        }
+    }
+
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         match address {
@@ -44,7 +52,7 @@ impl Bus {
             0xFF04..=0xFF07 => self.timer.read(address),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.read(address),
             0xFF0F => self.if_ | 0xE0,
-            0xFF00..=0xFF7F => self.io[a - 0xFF00],
+            0xFF01..=0xFF7F => self.io[a - 0xFF00],
             0xFF80..=0xFFFE => self.hram[a - 0xFF80],
             0xFFFF => self.ie,
         }
@@ -53,6 +61,10 @@ impl Bus {
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let a = address as usize;
         match address {
+            0xFF46 => {
+                self.io[0x46] = value;
+                self.oam_dma(value);
+            }
             0xFF00 => self.joypad.write(value),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.write(address, value),
             0x8000..=0x9FFF => self.ppu.write(address, value),
@@ -63,7 +75,7 @@ impl Bus {
             0xFF04..=0xFF07 => self.timer.write(address, value),
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.write(address, value),
             0xFF0F => self.if_ = value & 0x1F,
-            0xFF00..=0xFF7F => {
+            0xFF01..=0xFF7F => {
                 if address == 0xFF02 && value == 0x81 {
                     self.serial.push(self.io[0x01]);
                 }

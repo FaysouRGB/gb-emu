@@ -53,9 +53,23 @@ impl Ppu {
 
     fn render_line(&mut self) {
         let y = self.ly as usize;
+        let bg_ids = self.background_line();
+        for x in 0..WIDTH {
+            self.framebuffer[y * WIDTH + x] = if self.lcdc & 0x01 != 0 {
+                Self::shade(self.bgp, bg_ids[x])
+            } else {
+                0
+            };
+        }
+        if self.lcdc & 0x02 != 0 {
+            self.draw_sprites(&bg_ids);
+        }
+    }
+
+    fn background_line(&mut self) -> [u8; WIDTH] {
+        let mut ids = [0; WIDTH];
         if self.lcdc & 0x01 == 0 {
-            self.framebuffer[y * WIDTH..(y + 1) * WIDTH].fill(0);
-            return;
+            return ids;
         }
         let bg_map = if self.lcdc & 0x08 != 0 {
             0x1C00
@@ -69,19 +83,67 @@ impl Ppu {
         };
         let window_on_line = self.lcdc & 0x20 != 0 && self.ly >= self.wy && self.wx <= 166;
         let bg_y = self.ly.wrapping_add(self.scy) as usize;
-
-        for x in 0..WIDTH {
-            let id = if window_on_line && x + 7 >= self.wx as usize {
+        for (x, id) in ids.iter_mut().enumerate() {
+            *id = if window_on_line && x + 7 >= self.wx as usize {
                 self.map_pixel(win_map, x + 7 - self.wx as usize, self.window_line as usize)
             } else {
                 let bg_x = (x as u8).wrapping_add(self.scx) as usize;
                 self.map_pixel(bg_map, bg_x, bg_y)
             };
-            self.framebuffer[y * WIDTH + x] = Self::shade(self.bgp, id);
         }
-
         if window_on_line {
             self.window_line += 1;
+        }
+        ids
+    }
+
+    fn draw_sprites(&mut self, bg_ids: &[u8; WIDTH]) {
+        let height: i16 = if self.lcdc & 0x04 != 0 { 16 } else { 8 };
+        let ly = self.ly as i16;
+
+        let mut sprites: Vec<Sprite> = self
+            .oam
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[y, x, tile, attrs]| Sprite { y, x, tile, attrs })
+            .filter(|s| {
+                let top = s.y as i16 - 16;
+                ly >= top && ly < top + height
+            })
+            .take(10)
+            .collect();
+
+        sprites.sort_by_key(|s| s.x);
+
+        let y = self.ly as usize;
+        for x in 0..WIDTH {
+            for s in &sprites {
+                let col = x as i16 - (s.x as i16 - 8);
+                if !(0..8).contains(&col) {
+                    continue;
+                }
+                let mut row = ly - (s.y as i16 - 16);
+                if s.attrs & 0x40 != 0 {
+                    row = height - 1 - row;
+                }
+                let col = if s.attrs & 0x20 != 0 { 7 - col } else { col };
+                let tile = if height == 16 { s.tile & 0xFE } else { s.tile };
+                let id = self.tile_pixel(tile as usize, col as usize, row as usize);
+                if id == 0 {
+                    continue;
+                }
+                let hidden = s.attrs & 0x80 != 0 && bg_ids[x] != 0;
+                if !hidden {
+                    let palette = if s.attrs & 0x10 != 0 {
+                        self.obp1
+                    } else {
+                        self.obp0
+                    };
+                    self.framebuffer[y * WIDTH + x] = Self::shade(palette, id);
+                }
+                break;
+            }
         }
     }
 
@@ -212,4 +274,12 @@ impl Ppu {
         }
         interrupts
     }
+}
+
+#[derive(Clone, Copy)]
+struct Sprite {
+    y: u8,
+    x: u8,
+    tile: u8,
+    attrs: u8,
 }
