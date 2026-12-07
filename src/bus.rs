@@ -1,8 +1,6 @@
-use crate::{ppu::Ppu, timer::Timer};
+use crate::{cartridge::Cartridge, ppu::Ppu, timer::Timer};
 
 /// Memory map:
-///   0000–7FFF  cartridge ROM
-///   A000–BFFF  cartridge RAM
 ///   C000–DFFF  work RAM
 ///   E000–FDFF  echo of C000–DDFF
 ///   FEA0–FEFF  unusable
@@ -10,8 +8,7 @@ use crate::{ppu::Ppu, timer::Timer};
 ///   FF80–FFFE  high RAM
 ///   FFFF       IE
 pub(crate) struct Bus {
-    rom: Vec<u8>,
-    eram: [u8; 0x2000],
+    cartridge: Cartridge,
     wram: [u8; 0x2000],
     io: [u8; 0x80],
     hram: [u8; 0x7F],
@@ -30,9 +27,8 @@ impl Bus {
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         match address {
-            0x0000..=0x7FFF => self.rom.get(a).copied().unwrap_or(0xFF),
+            0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.read(address),
             0x8000..=0x9FFF => self.ppu.read(address),
-            0xA000..=0xBFFF => self.eram[a - 0xA000],
             0xC000..=0xDFFF => self.wram[a - 0xC000],
             0xE000..=0xFDFF => self.wram[a - 0xE000],
             0xFE00..=0xFE9F => self.ppu.read(address),
@@ -49,9 +45,8 @@ impl Bus {
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let a = address as usize;
         match address {
-            0x0000..=0x7FFF => {} // ROM is read-only (later: MBC bank switching)
+            0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.write(address, value),
             0x8000..=0x9FFF => self.ppu.write(address, value),
-            0xA000..=0xBFFF => self.eram[a - 0xA000] = value,
             0xC000..=0xDFFF => self.wram[a - 0xC000] = value,
             0xE000..=0xFDFF => self.wram[a - 0xE000] = value,
             0xFE00..=0xFE9F => self.ppu.write(address, value),
@@ -90,17 +85,15 @@ impl Bus {
         self.if_ &= !(1 << bit);
     }
 
-    // TODO: move to a Cartridge once memory banking (MBC) is needed.
     pub(crate) fn load_rom(&mut self, rom: &[u8]) {
-        self.rom = rom.to_vec();
+        self.cartridge = Cartridge::new(rom.to_vec());
     }
 }
 
 impl Default for Bus {
     fn default() -> Self {
         Self {
-            rom: Vec::new(),
-            eram: [0; 0x2000],
+            cartridge: Cartridge::default(),
             wram: [0; 0x2000],
             io: [0; 0x80],
             hram: [0; 0x7F],
