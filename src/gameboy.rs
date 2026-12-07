@@ -20,8 +20,19 @@ impl GameBoy {
         self.bus.load_rom(rom);
     }
 
-    pub(crate) fn step(&mut self) {
-        let _cycles = self.cpu.step(&mut self.bus);
+    pub(crate) fn step(&mut self) -> u8 {
+        self.cpu.step(&mut self.bus)
+    }
+
+    pub(crate) fn run_frame(&mut self) {
+        let mut cycles = 0u32;
+        while cycles < 70224 {
+            cycles += self.step() as u32;
+        }
+    }
+
+    pub(crate) fn framebuffer(&self) -> &[u8] {
+        self.bus.framebuffer()
     }
 
     pub(crate) fn serial(&self) -> &[u8] {

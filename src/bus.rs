@@ -23,6 +23,10 @@ pub(crate) struct Bus {
 }
 
 impl Bus {
+    pub(crate) fn framebuffer(&self) -> &[u8] {
+        self.ppu.framebuffer()
+    }
+
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         match address {

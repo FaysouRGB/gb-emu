@@ -8,6 +8,14 @@
 </head>
 
 <body>
+    <style>
+        canvas {
+            width: 480px;
+            image-rendering: pixelated;
+        }
+    </style>
+    <input type="file" id="rom" accept=".gb">
+    <br>
     <canvas id="screen" width="160" height="144"></canvas>
     <h1 id="msg">TEST</h1>
 
@@ -15,10 +23,24 @@
         import init, { Emulator } from "./pkg/gb_emu.js";
         await init();
 
-        const emu = new Emulator();
-        emu.load_rom(new Uint8Array([0x80, 0x80, 0x80]));
-        emu.step();
-        document.getElementById("msg").textContent = "No crash!";
+        const ctx = document.getElementById("screen").getContext("2d");
+        let emu = null;
+
+        document.getElementById("rom").addEventListener("change", async (event) => {
+            const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());
+            emu = new Emulator();
+            emu.load_rom(bytes);
+        });
+
+        function loop() {
+            if (emu) {
+                emu.run_frame();
+                const pixels = new Uint8ClampedArray(emu.frame_rgba());
+                ctx.putImageData(new ImageData(pixels, 160, 144), 0, 0);
+            }
+            requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
     </script>
 </body>
 

@@ -1,4 +1,8 @@
+pub(crate) const WIDTH: usize = 160;
+pub(crate) const HEIGHT: usize = 144;
+
 pub(crate) struct Ppu {
+    framebuffer: [u8; WIDTH * HEIGHT],
     vram: [u8; 0x2000],
     oam: [u8; 0xA0],
     dot: u16,
@@ -20,6 +24,7 @@ pub(crate) struct Ppu {
 impl Default for Ppu {
     fn default() -> Self {
         Self {
+            framebuffer: [0; WIDTH * HEIGHT],
             vram: [0; 0x2000],
             oam: [0; 0xA0],
             dot: 0,
@@ -40,6 +45,28 @@ impl Default for Ppu {
 }
 
 impl Ppu {
+    pub(crate) fn framebuffer(&self) -> &[u8] {
+        &self.framebuffer
+    }
+
+    fn draw_tile_viewer(&mut self) {
+        for tile_y in 0..HEIGHT / 8 {
+            // 18 rows of tiles
+            for tile_x in 0..WIDTH / 8 {
+                // 20 tiles per row
+                let tile = tile_y * (WIDTH / 8) + tile_x;
+                for y in 0..8 {
+                    for x in 0..8 {
+                        let id = self.tile_pixel(tile, x, y);
+                        let px = tile_x * 8 + x;
+                        let py = tile_y * 8 + y;
+                        self.framebuffer[py * WIDTH + px] = Self::shade(self.bgp, id);
+                    }
+                }
+            }
+        }
+    }
+
     fn mode(&self) -> u8 {
         if !self.lcd_on() {
             0
@@ -140,6 +167,7 @@ impl Ppu {
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 144 {
                     interrupts |= 0b01; // VBlank
+                    self.draw_tile_viewer();
                 }
             }
             let line = self.stat_line();

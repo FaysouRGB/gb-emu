@@ -22,6 +22,24 @@ impl Emulator {
         }
     }
 
+    pub fn run_frame(&mut self) {
+        self.gameboy.run_frame();
+    }
+
+    pub fn frame_rgba(&self) -> Vec<u8> {
+        const COLORS: [[u8; 4]; 4] = [
+            [0xE0, 0xF8, 0xD0, 0xFF],
+            [0x88, 0xC0, 0x70, 0xFF],
+            [0x34, 0x68, 0x56, 0xFF],
+            [0x08, 0x18, 0x20, 0xFF],
+        ];
+        self.gameboy
+            .framebuffer()
+            .iter()
+            .flat_map(|&shade| COLORS[shade as usize])
+            .collect()
+    }
+
     pub fn load_rom(&mut self, rom: &[u8]) {
         self.gameboy.load_rom(rom);
     }
