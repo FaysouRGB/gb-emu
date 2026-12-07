@@ -1,6 +1,7 @@
 mod bus;
 mod cpu;
 mod gameboy;
+mod ppu;
 mod timer;
 
 use gameboy::GameBoy;

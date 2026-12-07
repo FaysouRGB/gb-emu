@@ -1,4 +1,4 @@
-use crate::timer::Timer;
+use crate::{ppu::Ppu, timer::Timer};
 
 /// Memory map:
 ///   0000–7FFF  cartridge ROM
@@ -22,6 +22,7 @@ pub(crate) struct Bus {
     ie: u8,
     if_: u8,
     timer: Timer,
+    ppu: Ppu,
     pub(crate) serial: Vec<u8>,
 }
 
@@ -38,7 +39,7 @@ impl Bus {
             0xFEA0..=0xFEFF => 0xFF,
             0xFF04..=0xFF07 => self.timer.read(address),
             0xFF0F => self.if_ | 0xE0,
-            0xFF44 => 0x90, // LY: fake "always in VBlank" until the PPU exists
+            0xFF44 => self.ppu.ly(),
             0xFF00..=0xFF7F => self.io[a - 0xFF00],
             0xFF80..=0xFFFE => self.hram[a - 0xFF80],
             0xFFFF => self.ie,
@@ -71,6 +72,9 @@ impl Bus {
     pub(crate) fn tick(&mut self, cycles: u8) {
         if self.timer.tick(cycles) {
             self.request_interrupt(2);
+        }
+        if self.ppu.tick(cycles) {
+            self.request_interrupt(0);
         }
     }
 
@@ -105,6 +109,7 @@ impl Default for Bus {
             ie: 0,
             if_: 0,
             timer: Timer::default(),
+            ppu: Ppu::default(),
             serial: Vec::new(),
         }
     }
