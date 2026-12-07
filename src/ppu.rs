@@ -1,4 +1,6 @@
 pub(crate) struct Ppu {
+    vram: [u8; 0x2000],
+    oam: [u8; 0xA0],
     dot: u16,
     ly: u8,
     lcdc: u8,
@@ -14,10 +16,12 @@ pub(crate) struct Ppu {
     wx: u8,
 }
 
-/// The state the boot ROM leaves the PPU in (we skip the boot ROM).
+/// The state the boot ROM leaves the PPU in (we skip the boot ROM for now).
 impl Default for Ppu {
     fn default() -> Self {
         Self {
+            vram: [0; 0x2000],
+            oam: [0; 0xA0],
             dot: 0,
             ly: 0,
             lcdc: 0x91, // LCD on, background on, tiles at 0x8000
@@ -50,6 +54,19 @@ impl Ppu {
         }
     }
 
+    fn tile_pixel(&self, tile: usize, x: usize, y: usize) -> u8 {
+        let addr = tile * 16 + y * 2;
+        let lo = self.vram[addr];
+        let hi = self.vram[addr + 1];
+        let bit = 7 - x;
+        (((hi >> bit) & 1) << 1) | ((lo >> bit) & 1)
+    }
+
+    fn shade(palette: u8, color_id: u8) -> u8 {
+        let shift = color_id * 2;
+        (palette >> shift) & 0b11
+    }
+
     fn stat_line(&self) -> bool {
         let mode = self.mode();
         (self.stat_select & 0x08 != 0 && mode == 0)
@@ -74,6 +91,8 @@ impl Ppu {
             0xFF49 => self.obp1,
             0xFF4A => self.wy,
             0xFF4B => self.wx,
+            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize],
+            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
             _ => unreachable!(),
         }
     }
@@ -99,6 +118,8 @@ impl Ppu {
             0xFF49 => self.obp1 = value,
             0xFF4A => self.wy = value,
             0xFF4B => self.wx = value,
+            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize] = value,
+            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
             _ => unreachable!(),
         }
     }
