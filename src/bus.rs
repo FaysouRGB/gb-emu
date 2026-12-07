@@ -1,4 +1,4 @@
-use crate::{cartridge::Cartridge, ppu::Ppu, timer::Timer};
+use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::Ppu, timer::Timer};
 
 /// Memory map:
 ///   C000–DFFF  work RAM
@@ -9,6 +9,7 @@ use crate::{cartridge::Cartridge, ppu::Ppu, timer::Timer};
 ///   FFFF       IE
 pub(crate) struct Bus {
     cartridge: Cartridge,
+    joypad: Joypad,
     wram: [u8; 0x2000],
     io: [u8; 0x80],
     hram: [u8; 0x7F],
@@ -24,9 +25,16 @@ impl Bus {
         self.ppu.framebuffer()
     }
 
+    pub(crate) fn set_button(&mut self, button: Button, pressed: bool) {
+        if self.joypad.set(button, pressed) {
+            self.request_interrupt(4);
+        }
+    }
+
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         match address {
+            0xFF00 => self.joypad.read(),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.read(address),
             0x8000..=0x9FFF => self.ppu.read(address),
             0xC000..=0xDFFF => self.wram[a - 0xC000],
@@ -45,6 +53,7 @@ impl Bus {
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let a = address as usize;
         match address {
+            0xFF00 => self.joypad.write(value),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.write(address, value),
             0x8000..=0x9FFF => self.ppu.write(address, value),
             0xC000..=0xDFFF => self.wram[a - 0xC000] = value,
@@ -94,6 +103,7 @@ impl Default for Bus {
     fn default() -> Self {
         Self {
             cartridge: Cartridge::default(),
+            joypad: Joypad::default(),
             wram: [0; 0x2000],
             io: [0; 0x80],
             hram: [0; 0x7F],

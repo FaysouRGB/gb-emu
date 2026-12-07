@@ -1,3 +1,4 @@
+use crate::Button;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 
@@ -18,6 +19,10 @@ impl Default for GameBoy {
 impl GameBoy {
     pub(crate) fn load_rom(&mut self, rom: &[u8]) {
         self.bus.load_rom(rom);
+    }
+
+    pub(crate) fn set_button(&mut self, button: Button, pressed: bool) {
+        self.bus.set_button(button, pressed);
     }
 
     pub(crate) fn step(&mut self) -> u8 {

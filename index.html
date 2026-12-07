@@ -20,11 +20,30 @@
     <h1 id="msg">TEST</h1>
 
     <script type="module">
-        import init, { Emulator } from "./pkg/gb_emu.js";
+        import init, { Emulator, Button } from "./pkg/gb_emu.js";
         await init();
+
+        const KEYS = {
+            ArrowRight: Button.Right, ArrowLeft: Button.Left,
+            ArrowUp: Button.Up, ArrowDown: Button.Down,
+            KeyX: Button.A, KeyZ: Button.B,
+            Backspace: Button.Select, Enter: Button.Start,
+        };
 
         const ctx = document.getElementById("screen").getContext("2d");
         let emu = null;
+
+        document.addEventListener("keydown", (e) => {
+            const button = KEYS[e.code];
+            if (emu && button !== undefined) {
+                emu.press(button);
+                e.preventDefault();
+            }
+        });
+        document.addEventListener("keyup", (e) => {
+            const button = KEYS[e.code];
+            if (emu && button !== undefined) emu.release(button);
+        });
 
         document.getElementById("rom").addEventListener("change", async (event) => {
             const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());

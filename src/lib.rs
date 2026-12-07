@@ -2,11 +2,14 @@ mod bus;
 mod cartridge;
 mod cpu;
 mod gameboy;
+mod joypad;
 mod ppu;
 mod timer;
 
 use gameboy::GameBoy;
 use wasm_bindgen::prelude::*;
+
+pub use joypad::Button;
 
 #[wasm_bindgen]
 pub struct Emulator {
@@ -21,6 +24,14 @@ impl Emulator {
         Self {
             gameboy: GameBoy::default(),
         }
+    }
+
+    pub fn press(&mut self, button: Button) {
+        self.gameboy.set_button(button, true);
+    }
+
+    pub fn release(&mut self, button: Button) {
+        self.gameboy.set_button(button, false);
     }
 
     pub fn run_frame(&mut self) {
