@@ -1,9 +1,9 @@
-#[derive(Default)]
 pub(crate) struct Ppu {
     dot: u16,
     ly: u8,
     lcdc: u8,
     stat_select: u8,
+    stat_line_prev: bool,
     scy: u8,
     scx: u8,
     lyc: u8,
@@ -14,9 +14,32 @@ pub(crate) struct Ppu {
     wx: u8,
 }
 
+/// The state the boot ROM leaves the PPU in (we skip the boot ROM).
+impl Default for Ppu {
+    fn default() -> Self {
+        Self {
+            dot: 0,
+            ly: 0,
+            lcdc: 0x91, // LCD on, background on, tiles at 0x8000
+            stat_select: 0,
+            stat_line_prev: false,
+            scy: 0,
+            scx: 0,
+            lyc: 0,
+            bgp: 0xFC, // palette: colors 1-3 black, color 0 white
+            obp0: 0,
+            obp1: 0,
+            wy: 0,
+            wx: 0,
+        }
+    }
+}
+
 impl Ppu {
     fn mode(&self) -> u8 {
-        if self.ly >= 144 {
+        if !self.lcd_on() {
+            0
+        } else if self.ly >= 144 {
             1
         } else if self.dot < 80 {
             2
@@ -25,6 +48,14 @@ impl Ppu {
         } else {
             0
         }
+    }
+
+    fn stat_line(&self) -> bool {
+        let mode = self.mode();
+        (self.stat_select & 0x08 != 0 && mode == 0)
+            || (self.stat_select & 0x10 != 0 && mode == 1)
+            || (self.stat_select & 0x20 != 0 && mode == 2)
+            || (self.stat_select & 0x40 != 0 && self.ly == self.lyc)
     }
 
     pub(crate) fn read(&self, address: u16) -> u8 {
@@ -49,7 +80,15 @@ impl Ppu {
 
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         match address {
-            0xFF40 => self.lcdc = value,
+            0xFF40 => {
+                let was_on = self.lcd_on();
+                self.lcdc = value;
+                if was_on && !self.lcd_on() {
+                    // Turning the LCD off resets the PPU to the top of the screen.
+                    self.dot = 0;
+                    self.ly = 0;
+                }
+            }
             0xFF41 => self.stat_select = value & 0x78,
             0xFF42 => self.scy = value,
             0xFF43 => self.scx = value,
@@ -64,19 +103,30 @@ impl Ppu {
         }
     }
 
-    pub(crate) fn tick(&mut self, cycles: u8) -> bool {
-        let mut vblank = false;
+    fn lcd_on(&self) -> bool {
+        self.lcdc & 0x80 != 0
+    }
+
+    pub(crate) fn tick(&mut self, cycles: u8) -> u8 {
+        let mut interrupts = 0;
+        if !self.lcd_on() {
+            return 0;
+        }
         for _ in 0..cycles {
             self.dot += 1;
             if self.dot == 456 {
                 self.dot = 0;
                 self.ly = (self.ly + 1) % 154;
                 if self.ly == 144 {
-                    vblank = true;
+                    interrupts |= 0b01; // VBlank
                 }
             }
+            let line = self.stat_line();
+            if line && !self.stat_line_prev {
+                interrupts |= 0b10; // STAT: rising edge
+            }
+            self.stat_line_prev = line;
         }
-
-        vblank
+        interrupts
     }
 }

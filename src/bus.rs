@@ -74,9 +74,8 @@ impl Bus {
         if self.timer.tick(cycles) {
             self.request_interrupt(2);
         }
-        if self.ppu.tick(cycles) {
-            self.request_interrupt(0);
-        }
+
+        self.if_ |= self.ppu.tick(cycles);
     }
 
     pub(crate) fn pending_interrupts(&self) -> u8 {
