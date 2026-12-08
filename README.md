@@ -1,4 +1,4 @@
-# FaysouRGB Game Boy Emulator
+# Game Boy Emulator
 
 ![FaysouRGB running Tobu Tobu Girl](og.png)
 
