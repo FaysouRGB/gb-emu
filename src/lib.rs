@@ -14,6 +14,13 @@ use wasm_bindgen::prelude::*;
 pub use error::Error;
 pub use joypad::Button;
 
+const COLORS: [[u8; 4]; 4] = [
+    [0xE0, 0xF8, 0xD0, 0xFF],
+    [0x88, 0xC0, 0x70, 0xFF],
+    [0x34, 0x68, 0x56, 0xFF],
+    [0x08, 0x18, 0x20, 0xFF],
+];
+
 #[wasm_bindgen]
 pub struct Emulator {
     gameboy: GameBoy,
@@ -29,16 +36,12 @@ impl Emulator {
         }
     }
 
+    pub fn load_rom(&mut self, rom: &[u8]) -> Result<(), Error> {
+        self.gameboy.load_rom(rom)
+    }
+
     pub fn title(&self) -> String {
         self.gameboy.title()
-    }
-
-    pub fn set_sample_rate(&mut self, rate: u32) {
-        self.gameboy.set_sample_rate(rate);
-    }
-
-    pub fn take_samples(&mut self) -> Vec<f32> {
-        self.gameboy.take_samples()
     }
 
     pub fn save_data(&self) -> Option<Vec<u8>> {
@@ -61,14 +64,11 @@ impl Emulator {
         self.gameboy.run_frame()
     }
 
+    pub fn step(&mut self) -> Result<(), Error> {
+        self.gameboy.step().map(|_| ())
+    }
+
     pub fn frame_rgba(&self) -> Vec<u8> {
-        // Lightest (shade 0) to darkest (shade 3).
-        const COLORS: [[u8; 4]; 4] = [
-            [0xF2, 0xD5, 0xC2, 0xFF],
-            [0xD9, 0x82, 0x57, 0xFF],
-            [0xAD, 0x34, 0x50, 0xFF],
-            [0x54, 0x12, 0x30, 0xFF],
-        ];
         self.gameboy
             .framebuffer()
             .iter()
@@ -76,12 +76,12 @@ impl Emulator {
             .collect()
     }
 
-    pub fn load_rom(&mut self, rom: &[u8]) -> Result<(), Error> {
-        self.gameboy.load_rom(rom)
+    pub fn set_sample_rate(&mut self, rate: u32) {
+        self.gameboy.set_sample_rate(rate);
     }
 
-    pub fn step(&mut self) -> Result<(), Error> {
-        self.gameboy.step().map(|_| ())
+    pub fn take_samples(&mut self) -> Vec<f32> {
+        self.gameboy.take_samples()
     }
 
     pub fn serial_output(&self) -> String {
@@ -89,14 +89,14 @@ impl Emulator {
     }
 }
 
-impl From<Error> for JsValue {
-    fn from(error: Error) -> Self {
-        JsError::new(&error.to_string()).into()
-    }
-}
-
 impl Default for Emulator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl From<Error> for JsValue {
+    fn from(error: Error) -> Self {
+        JsError::new(&error.to_string()).into()
     }
 }

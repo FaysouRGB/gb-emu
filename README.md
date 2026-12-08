@@ -1,33 +1,33 @@
 # FaysouRGB Game Boy Emulator
 
-![FaysouRGB running in the browser](img/demo.gif)
+![FaysouRGB running Tobu Tobu Girl](og.png)
 
 A Game Boy (DMG) emulator written from scratch in Rust and compiled to WebAssembly. It runs in the browser on desktop and phones, with sound, battery saves and its own boot ROM.
 
-**[Play it in your browser](https://faysourgb.github.io/gb-emu/)**
+**[Play it in your browser](https://gb.faycal-beghalia.dev)**
 
 ## Features
 
-| Part       | What is emulated                                                                                         |
-| ---------- | -------------------------------------------------------------------------------------------------------- |
-| CPU        | Every SM83 instruction, with memory accesses timed to the cycle, the HALT bug and the OAM corruption bug |
-| Graphics   | Background, window and sprites, OAM DMA                                                                  |
-| Sound      | Both square channels (with sweep), the wave and noise channels, stereo mixing and a high-pass filter     |
-| Cartridges | No MBC, MBC1, MBC2, MBC3 and MBC5, with battery saves kept in the browser                                |
-| Boot       | A custom boot ROM with its own logo animation and chime, see [boot/](boot/README.md)                     |
-| Web        | On-screen buttons with multi-touch, keyboard controls, full-screen on phones, installable as an app      |
+| Part       | What is emulated                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| CPU        | Every SM83 instruction, with memory accesses timed to the cycle, the HALT bug and the OAM corruption bug                              |
+| Graphics   | Background, window and sprites, OAM DMA                                                                                               |
+| Sound      | Both square channels (with sweep), the wave and noise channels, stereo mixing and a high-pass filter                                  |
+| Cartridges | No MBC, MBC1, MBC2, MBC3 and MBC5, with battery saves kept in the browser                                                             |
+| Boot       | A custom boot ROM with its own logo animation and chime, see [boot/](boot/README.md)                                                  |
+| Web        | On-screen buttons with multi-touch, keyboard and gamepad controls, fullscreen and mute, installable as an app that also works offline |
 
 ## Controls
 
-| Game Boy | Keyboard    |
-| -------- | ----------- |
-| D-pad    | Arrow keys  |
-| A        | `X`         |
-| B        | `Z`         |
-| Start    | `Enter`     |
-| Select   | `Backspace` |
+| Game Boy | Keyboard    | Gamepad             |
+| -------- | ----------- | ------------------- |
+| D-pad    | Arrow keys  | D-pad or left stick |
+| A        | `X`         | Right face button   |
+| B        | `Z`         | Bottom face button  |
+| Start    | `Enter`     | Start / Menu        |
+| Select   | `Backspace` | Select / View       |
 
-On phones and tablets, use the on-screen buttons.
+On phones and tablets, use the on-screen buttons. Gamepads can also be used.
 
 ## Accuracy
 
@@ -56,7 +56,9 @@ The emulator passes these test ROMs by Blargg, run automatically with `cargo tes
 | `boot/`                                | The boot ROM, in SM83 assembly       |
 | `tests/`                               | The test ROMs and their runner       |
 | `index.html`, `index.js`, `styles.css` | The web page                         |
+| `sw.js`                                | Caches the site for offline play     |
 | `games/`                               | Bundled games, each with its licence |
+| `scripts/`                             | Local server, deploy build, og image |
 
 ## Building
 
@@ -69,6 +71,19 @@ bun run serve
 ```
 
 Then open <http://localhost:8000>. `scripts/serve.sh` does all three steps.
+
+To build the site for deployment into `site/`, run `bun run pages`. It installs Rust and wasm-pack first when they are missing, which is what Cloudflare Pages uses with:
+
+| Setting                | Value                   |
+| ---------------------- | ----------------------- |
+| Build command          | `bash scripts/pages.sh` |
+| Build output directory | `site`                  |
+
+The link preview image `og.png` is a screenshot of `scripts/og.html`, taken with headless Chrome while `bun run serve` is running:
+
+```sh
+chrome --headless --window-size=1200,630 --virtual-time-budget=90000 --screenshot=og.png "http://localhost:8000/scripts/og.html?url=gb.faycal-beghalia.dev&frames=1000"
+```
 
 To run the tests:
 

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @font-face {
+            font-family: Silkscreen;
+            src: url("../fonts/Silkscreen-Regular.ttf");
+        }
+
+        html,
+        body {
+            margin: 0;
+            width: 1200px;
+            height: 630px;
+            overflow: hidden;
+            background: #000;
+            color: #d4d4d4;
+            font-family: Silkscreen, monospace;
+        }
+
+        .text {
+            position: absolute;
+            left: 80px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 560px;
+        }
+
+        h1 {
+            margin: 0 0 24px;
+            font-size: 64px;
+            font-weight: 400;
+            color: #fff;
+        }
+
+        p {
+            margin: 0 0 14px;
+            font-size: 22px;
+            color: #a3a3a3;
+        }
+
+        .url {
+            margin-top: 40px;
+            display: inline-block;
+            border: 1px dashed #525252;
+            padding: 12px 18px;
+            font-size: 18px;
+            color: #e5e5e5;
+        }
+
+        iframe {
+            position: absolute;
+            right: 60px;
+            top: 15px;
+            width: 520px;
+            height: 760px;
+            border: 0;
+            transform: scale(0.79);
+            transform-origin: top right;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="text">
+        <h1>FaysouRGB</h1>
+        <p>A Game Boy emulator written in Rust.</p>
+        <p>Compiled to WebAssembly. Runs in your browser.</p>
+        <span class="url" id="url"></span>
+    </div>
+    <iframe id="gb" src="../index.html"></iframe>
+    <script type="module">
+        import init, { Emulator, Button } from "../pkg/gb_emu.js";
+
+        const params = new URLSearchParams(location.search);
+        document.getElementById("url").textContent = params.get("url") ?? "";
+
+        await init();
+        const emu = new Emulator();
+        const rom = await fetch("../games/tobu-tobu-girl/tobu.gb").then((response) => response.arrayBuffer());
+        emu.load_rom(new Uint8Array(rom));
+        const frames = Number(params.get("frames") ?? 600);
+        const startAt = Number(params.get("start") ?? Infinity);
+        for (let i = 0; i < frames; i++) {
+            if (i === startAt) emu.press(Button.Start);
+            if (i === startAt + 5) emu.release(Button.Start);
+            emu.run_frame();
+        }
+        const pixels = new ImageData(new Uint8ClampedArray(emu.frame_rgba()), 160, 144);
+
+        const frame = document.getElementById("gb");
+        if (frame.contentDocument?.readyState !== "complete") {
+            await new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+        }
+        const doc = frame.contentDocument;
+        const style = doc.createElement("style");
+        style.textContent = "footer { display: none !important; } canvas { opacity: 1 !important; transition: none !important; }";
+        doc.head.append(style);
+        doc.getElementById("rom-name").textContent = "TOBU TOBU GIRL";
+        const canvas = doc.getElementById("gb-screen");
+        canvas.classList.add("on");
+        canvas.getContext("2d").putImageData(pixels, 0, 0);
+        document.body.dataset.ready = "";
+    </script>
+</body>
+
+</html>

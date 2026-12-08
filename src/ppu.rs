@@ -10,6 +10,14 @@ pub(crate) enum OamBug {
     ReadInc,
 }
 
+#[derive(Clone, Copy)]
+struct Sprite {
+    y: u8,
+    x: u8,
+    tile: u8,
+    attrs: u8,
+}
+
 pub(crate) struct Ppu {
     framebuffer: [u8; WIDTH * HEIGHT],
     vram: [u8; 0x2000],
@@ -57,6 +65,142 @@ impl Default for Ppu {
 impl Ppu {
     pub(crate) fn framebuffer(&self) -> &[u8] {
         &self.framebuffer
+    }
+
+    pub(crate) fn read(&self, address: u16) -> u8 {
+        match address {
+            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize],
+            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
+            0xFF40 => self.lcdc,
+            0xFF41 => {
+                let coincidence = ((self.ly == self.lyc) as u8) << 2;
+                0x80 | self.stat_select | coincidence | self.mode()
+            }
+            0xFF42 => self.scy,
+            0xFF43 => self.scx,
+            0xFF44 => self.ly,
+            0xFF45 => self.lyc,
+            0xFF47 => self.bgp,
+            0xFF48 => self.obp0,
+            0xFF49 => self.obp1,
+            0xFF4A => self.wy,
+            0xFF4B => self.wx,
+            _ => unreachable!(),
+        }
+    }
+
+    pub(crate) fn write(&mut self, address: u16, value: u8) {
+        match address {
+            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize] = value,
+            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
+            0xFF40 => {
+                let was_on = self.lcd_on();
+                self.lcdc = value;
+                if was_on && !self.lcd_on() {
+                    // Turning the LCD off resets the PPU to the top of the screen.
+                    self.dot = 0;
+                    self.ly = 0;
+                }
+                if !was_on && self.lcd_on() {
+                    self.dot = LCD_ON_DOT;
+                }
+            }
+            0xFF41 => self.stat_select = value & 0x78,
+            0xFF42 => self.scy = value,
+            0xFF43 => self.scx = value,
+            0xFF44 => {}
+            0xFF45 => self.lyc = value,
+            0xFF47 => self.bgp = value,
+            0xFF48 => self.obp0 = value,
+            0xFF49 => self.obp1 = value,
+            0xFF4A => self.wy = value,
+            0xFF4B => self.wx = value,
+            _ => unreachable!(),
+        }
+    }
+
+    pub(crate) fn tick(&mut self, cycles: u8) -> u8 {
+        if !self.lcd_on() {
+            return 0;
+        }
+        let mut interrupts = 0;
+        for _ in 0..cycles {
+            self.dot += 1;
+            if self.dot == 252 && self.ly < 144 {
+                self.render_line();
+            }
+            if self.dot == 456 {
+                self.dot = 0;
+                self.ly = (self.ly + 1) % 154;
+                if self.ly == 144 {
+                    interrupts |= 0b01; // VBlank
+                    self.window_line = 0;
+                }
+            }
+            let line = self.stat_line();
+            if line && !self.stat_line_prev {
+                interrupts |= 0b10; // STAT: rising edge
+            }
+            self.stat_line_prev = line;
+        }
+        interrupts
+    }
+
+    pub(crate) fn oam_bug(&mut self, kind: OamBug) {
+        if self.mode() != 2 {
+            return;
+        }
+        let row = (self.dot / 4) as usize;
+        if row == 0 || row >= 20 {
+            return;
+        }
+        if let OamBug::ReadInc = kind
+            && (4..19).contains(&row)
+        {
+            let a = self.oam_word(row - 2, 0);
+            let b = self.oam_word(row - 1, 0);
+            let c = self.oam_word(row, 0);
+            let d = self.oam_word(row - 1, 2);
+            self.set_oam_word(row - 1, 0, (b & (a | c | d)) | (a & c & d));
+            self.copy_oam_row(row - 1, row);
+            self.copy_oam_row(row - 1, row - 2);
+        }
+        let a = self.oam_word(row, 0);
+        let b = self.oam_word(row - 1, 0);
+        let c = self.oam_word(row - 1, 2);
+        let first = match kind {
+            OamBug::Write => ((a ^ c) & (b ^ c)) ^ c,
+            OamBug::Read | OamBug::ReadInc => b | (a & c),
+        };
+        self.set_oam_word(row, 0, first);
+        self.oam
+            .copy_within((row - 1) * 8 + 2..row * 8, row * 8 + 2);
+    }
+
+    fn lcd_on(&self) -> bool {
+        self.lcdc & 0x80 != 0
+    }
+
+    fn mode(&self) -> u8 {
+        if !self.lcd_on() {
+            0
+        } else if self.ly >= 144 {
+            1
+        } else if self.dot < 80 {
+            2
+        } else if self.dot < 252 {
+            3
+        } else {
+            0
+        }
+    }
+
+    fn stat_line(&self) -> bool {
+        let mode = self.mode();
+        (self.stat_select & 0x08 != 0 && mode == 0)
+            || (self.stat_select & 0x10 != 0 && mode == 1)
+            || (self.stat_select & 0x20 != 0 && mode == 2)
+            || (self.stat_select & 0x40 != 0 && self.ly == self.lyc)
     }
 
     fn render_line(&mut self) {
@@ -168,20 +312,6 @@ impl Ppu {
         }
     }
 
-    fn mode(&self) -> u8 {
-        if !self.lcd_on() {
-            0
-        } else if self.ly >= 144 {
-            1
-        } else if self.dot < 80 {
-            2
-        } else if self.dot < 252 {
-            3
-        } else {
-            0
-        }
-    }
-
     fn tile_pixel(&self, tile: usize, x: usize, y: usize) -> u8 {
         let addr = tile * 16 + y * 2;
         let lo = self.vram[addr];
@@ -193,97 +323,6 @@ impl Ppu {
     fn shade(palette: u8, color_id: u8) -> u8 {
         let shift = color_id * 2;
         (palette >> shift) & 0b11
-    }
-
-    fn stat_line(&self) -> bool {
-        let mode = self.mode();
-        (self.stat_select & 0x08 != 0 && mode == 0)
-            || (self.stat_select & 0x10 != 0 && mode == 1)
-            || (self.stat_select & 0x20 != 0 && mode == 2)
-            || (self.stat_select & 0x40 != 0 && self.ly == self.lyc)
-    }
-
-    pub(crate) fn read(&self, address: u16) -> u8 {
-        match address {
-            0xFF40 => self.lcdc,
-            0xFF41 => {
-                let coincidence = ((self.ly == self.lyc) as u8) << 2;
-                0x80 | self.stat_select | coincidence | self.mode()
-            }
-            0xFF42 => self.scy,
-            0xFF43 => self.scx,
-            0xFF44 => self.ly,
-            0xFF45 => self.lyc,
-            0xFF47 => self.bgp,
-            0xFF48 => self.obp0,
-            0xFF49 => self.obp1,
-            0xFF4A => self.wy,
-            0xFF4B => self.wx,
-            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize],
-            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize],
-            _ => unreachable!(),
-        }
-    }
-
-    pub(crate) fn write(&mut self, address: u16, value: u8) {
-        match address {
-            0xFF40 => {
-                let was_on = self.lcd_on();
-                self.lcdc = value;
-                if was_on && !self.lcd_on() {
-                    // Turning the LCD off resets the PPU to the top of the screen.
-                    self.dot = 0;
-                    self.ly = 0;
-                }
-                if !was_on && self.lcd_on() {
-                    self.dot = LCD_ON_DOT;
-                }
-            }
-            0xFF41 => self.stat_select = value & 0x78,
-            0xFF42 => self.scy = value,
-            0xFF43 => self.scx = value,
-            0xFF44 => {}
-            0xFF45 => self.lyc = value,
-            0xFF47 => self.bgp = value,
-            0xFF48 => self.obp0 = value,
-            0xFF49 => self.obp1 = value,
-            0xFF4A => self.wy = value,
-            0xFF4B => self.wx = value,
-            0x8000..=0x9FFF => self.vram[(address - 0x8000) as usize] = value,
-            0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
-            _ => unreachable!(),
-        }
-    }
-
-    pub(crate) fn oam_bug(&mut self, kind: OamBug) {
-        if self.mode() != 2 {
-            return;
-        }
-        let row = (self.dot / 4) as usize;
-        if row == 0 || row >= 20 {
-            return;
-        }
-        if let OamBug::ReadInc = kind
-            && (4..19).contains(&row)
-        {
-            let a = self.oam_word(row - 2, 0);
-            let b = self.oam_word(row - 1, 0);
-            let c = self.oam_word(row, 0);
-            let d = self.oam_word(row - 1, 2);
-            self.set_oam_word(row - 1, 0, (b & (a | c | d)) | (a & c & d));
-            self.copy_oam_row(row - 1, row);
-            self.copy_oam_row(row - 1, row - 2);
-        }
-        let a = self.oam_word(row, 0);
-        let b = self.oam_word(row - 1, 0);
-        let c = self.oam_word(row - 1, 2);
-        let first = match kind {
-            OamBug::Write => ((a ^ c) & (b ^ c)) ^ c,
-            OamBug::Read | OamBug::ReadInc => b | (a & c),
-        };
-        self.set_oam_word(row, 0, first);
-        self.oam
-            .copy_within((row - 1) * 8 + 2..row * 8, row * 8 + 2);
     }
 
     fn oam_word(&self, row: usize, word: usize) -> u16 {
@@ -299,43 +338,4 @@ impl Ppu {
     fn copy_oam_row(&mut self, from: usize, to: usize) {
         self.oam.copy_within(from * 8..from * 8 + 8, to * 8);
     }
-
-    fn lcd_on(&self) -> bool {
-        self.lcdc & 0x80 != 0
-    }
-
-    pub(crate) fn tick(&mut self, cycles: u8) -> u8 {
-        let mut interrupts = 0;
-        if !self.lcd_on() {
-            return 0;
-        }
-        for _ in 0..cycles {
-            self.dot += 1;
-            if self.dot == 252 && self.ly < 144 {
-                self.render_line();
-            }
-            if self.dot == 456 {
-                self.dot = 0;
-                self.ly = (self.ly + 1) % 154;
-                if self.ly == 144 {
-                    interrupts |= 0b01; // VBlank
-                    self.window_line = 0;
-                }
-            }
-            let line = self.stat_line();
-            if line && !self.stat_line_prev {
-                interrupts |= 0b10; // STAT: rising edge
-            }
-            self.stat_line_prev = line;
-        }
-        interrupts
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Sprite {
-    y: u8,
-    x: u8,
-    tile: u8,
-    attrs: u8,
 }

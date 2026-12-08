@@ -73,6 +73,11 @@ impl Cpu {
         self.cycles += 4;
     }
 
+    fn tick_inc(&mut self, bus: &mut Bus, address: u16) {
+        self.tick(bus);
+        bus.oam_bug(address, OamBug::Write);
+    }
+
     fn read(&mut self, bus: &mut Bus, address: u16) -> u8 {
         self.tick(bus);
         bus.oam_bug(address, OamBug::Read);
@@ -89,11 +94,6 @@ impl Cpu {
         self.tick(bus);
         bus.oam_bug(address, OamBug::Write);
         bus.write(address, value);
-    }
-
-    fn tick_inc(&mut self, bus: &mut Bus, address: u16) {
-        self.tick(bus);
-        bus.oam_bug(address, OamBug::Write);
     }
 
     fn fetch_u8(&mut self, bus: &mut Bus) -> u8 {

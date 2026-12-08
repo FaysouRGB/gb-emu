@@ -6,13 +6,9 @@ use crate::bus::Bus;
 impl Cpu {
     pub(super) fn execute(&mut self, instruction: Instruction, bus: &mut Bus) {
         match instruction {
-            Instruction::Ld(dst, src) => {
-                let value = self.read_r8(src, bus);
-                self.write_r8(dst, value, bus);
-            }
-            Instruction::LdImm(dst) => {
-                let n = self.fetch_u8(bus);
-                self.write_r8(dst, n, bus);
+            Instruction::Nop => {}
+            Instruction::Stop => {
+                self.fetch_u8(bus);
             }
             Instruction::Halt => {
                 if !self.ime && bus.pending_interrupts() != 0 {
@@ -21,90 +17,43 @@ impl Cpu {
                     self.halted = true;
                 }
             }
-            Instruction::Alu(op, operand) => {
-                let value = self.read_r8(operand, bus);
-                self.alu(op, value);
-            }
-            Instruction::AluImm(op) => {
-                let n = self.fetch_u8(bus);
-                self.alu(op, n);
-            }
-            Instruction::Jp(condition) => {
-                let address = self.fetch_u16(bus);
-                if self.condition_met(condition) {
-                    self.pc = address;
-                    self.tick(bus); // internal: load PC
-                }
-            }
-            Instruction::Jr(condition) => {
-                let offset = self.fetch_u8(bus) as i8;
-                if self.condition_met(condition) {
-                    self.pc = self.pc.wrapping_add_signed(offset as i16);
-                    self.tick(bus); // internal: add offset to PC
-                }
-            }
-            Instruction::JpHl => {
-                self.pc = self.registers.hl();
-            }
-            Instruction::Inc(r) => {
-                let value = self.read_r8(r, bus);
-                let result = alu::inc(value, &mut self.registers.f);
-                self.write_r8(r, result, bus);
-            }
-            Instruction::Dec(r) => {
-                let value = self.read_r8(r, bus);
-                let result = alu::dec(value, &mut self.registers.f);
-                self.write_r8(r, result, bus);
-            }
-            Instruction::LdR16Imm(r) => {
-                let value = self.fetch_u16(bus);
-                self.write_r16(r, value);
-            }
-            Instruction::Push(r) => {
-                let value = match r {
-                    R16Stack::AF => self.registers.af(),
-                    R16Stack::BC => self.registers.bc(),
-                    R16Stack::DE => self.registers.de(),
-                    R16Stack::HL => self.registers.hl(),
-                };
-                self.tick_inc(bus, self.sp); // internal: decrement SP
-                self.push_u16(value, bus);
-            }
-            Instruction::Pop(r) => {
-                let value = self.pop_u16(bus);
-                match r {
-                    R16Stack::AF => self.registers.set_af(value),
-                    R16Stack::BC => self.registers.set_bc(value),
-                    R16Stack::DE => self.registers.set_de(value),
-                    R16Stack::HL => self.registers.set_hl(value),
-                }
-            }
-            Instruction::Call(condition) => {
-                let address = self.fetch_u16(bus);
-                if self.condition_met(condition) {
-                    self.tick_inc(bus, self.sp); // internal: decrement SP
-                    self.push_u16(self.pc, bus);
-                    self.pc = address;
-                }
-            }
-            Instruction::Ret(condition) => {
-                if condition != Condition::Always {
-                    self.tick(bus); // internal: check the condition
-                }
-                if self.condition_met(condition) {
-                    self.pc = self.pop_u16(bus);
-                    self.tick(bus); // internal: load PC
-                }
-            }
-            Instruction::Nop => {}
-            Instruction::Stop => {
-                self.fetch_u8(bus);
-            }
             Instruction::Di => {
                 self.ime = false;
             }
             Instruction::Ei => {
                 self.ei_delay = true;
+            }
+            Instruction::Daa => {
+                self.daa();
+            }
+            Instruction::Cpl => {
+                self.registers.a = !self.registers.a;
+                self.registers.f.n = true;
+                self.registers.f.h = true;
+            }
+            Instruction::Scf => {
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = false;
+                f.c = true;
+            }
+            Instruction::Ccf => {
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = false;
+                f.c = !f.c;
+            }
+            Instruction::Ld(dst, src) => {
+                let value = self.read_r8(src, bus);
+                self.write_r8(dst, value, bus);
+            }
+            Instruction::LdImm(dst) => {
+                let n = self.fetch_u8(bus);
+                self.write_r8(dst, n, bus);
+            }
+            Instruction::LdR16Imm(r) => {
+                let value = self.fetch_u16(bus);
+                self.write_r16(r, value);
             }
             Instruction::LdIndA(ind) => {
                 let address = self.indirect_address(ind, bus);
@@ -117,6 +66,39 @@ impl Cpu {
                     _ => self.read(bus, address),
                 };
             }
+            Instruction::LdImmSp => {
+                let address = self.fetch_u16(bus);
+                let [lo, hi] = self.sp.to_le_bytes();
+                self.write(bus, address, lo);
+                self.write(bus, address.wrapping_add(1), hi);
+            }
+            Instruction::LdSpHl => {
+                self.sp = self.registers.hl();
+                self.tick(bus); // internal: copy HL into SP
+            }
+            Instruction::LdHlSpE => {
+                let v = self.sp_plus_e(bus);
+                self.registers.set_hl(v);
+                self.tick(bus); // internal: 16-bit add
+            }
+            Instruction::Alu(op, operand) => {
+                let value = self.read_r8(operand, bus);
+                self.alu(op, value);
+            }
+            Instruction::AluImm(op) => {
+                let n = self.fetch_u8(bus);
+                self.alu(op, n);
+            }
+            Instruction::Inc(r) => {
+                let value = self.read_r8(r, bus);
+                let result = alu::inc(value, &mut self.registers.f);
+                self.write_r8(r, result, bus);
+            }
+            Instruction::Dec(r) => {
+                let value = self.read_r8(r, bus);
+                let result = alu::dec(value, &mut self.registers.f);
+                self.write_r8(r, result, bus);
+            }
             Instruction::IncR16(r) => {
                 let v = self.read_r16(r);
                 self.write_r16(r, v.wrapping_add(1));
@@ -126,6 +108,34 @@ impl Cpu {
                 let v = self.read_r16(r);
                 self.write_r16(r, v.wrapping_sub(1));
                 self.tick_inc(bus, v); // internal: 16-bit decrement
+            }
+            Instruction::AddHl(r) => {
+                let hl = self.registers.hl();
+                let v = self.read_r16(r);
+                let (result, carry) = hl.overflowing_add(v);
+                let f = &mut self.registers.f;
+                f.n = false;
+                f.h = (hl & 0x0FFF) + (v & 0x0FFF) > 0x0FFF;
+                f.c = carry;
+                self.registers.set_hl(result);
+                self.tick(bus); // internal: 16-bit add takes a second ALU pass
+            }
+            Instruction::AddSpE => {
+                self.sp = self.sp_plus_e(bus);
+                self.tick(bus); // internal: low byte add
+                self.tick(bus); // internal: high byte add
+            }
+            Instruction::RotateA(op) => {
+                let a = self.registers.a;
+                let f = &mut self.registers.f;
+                self.registers.a = match op {
+                    ShiftOp::Rlc => alu::rlc(a, f),
+                    ShiftOp::Rrc => alu::rrc(a, f),
+                    ShiftOp::Rl => alu::rl(a, f),
+                    ShiftOp::Rr => alu::rr(a, f),
+                    _ => unreachable!(),
+                };
+                self.registers.f.z = false;
             }
             Instruction::Shift(op, r) => {
                 let v = self.read_r8(r, bus);
@@ -157,78 +167,68 @@ impl Cpu {
                 let v = self.read_r8(r, bus);
                 self.write_r8(r, v | (1 << n), bus);
             }
-            Instruction::RotateA(op) => {
-                let a = self.registers.a;
-                let f = &mut self.registers.f;
-                self.registers.a = match op {
-                    ShiftOp::Rlc => alu::rlc(a, f),
-                    ShiftOp::Rrc => alu::rrc(a, f),
-                    ShiftOp::Rl => alu::rl(a, f),
-                    ShiftOp::Rr => alu::rr(a, f),
-                    _ => unreachable!(),
-                };
-                self.registers.f.z = false;
+            Instruction::Jp(condition) => {
+                let address = self.fetch_u16(bus);
+                if self.condition_met(condition) {
+                    self.pc = address;
+                    self.tick(bus); // internal: load PC
+                }
             }
-            Instruction::AddHl(r) => {
-                let hl = self.registers.hl();
-                let v = self.read_r16(r);
-                let (result, carry) = hl.overflowing_add(v);
-                let f = &mut self.registers.f;
-                f.n = false;
-                f.h = (hl & 0x0FFF) + (v & 0x0FFF) > 0x0FFF;
-                f.c = carry;
-                self.registers.set_hl(result);
-                self.tick(bus); // internal: 16-bit add takes a second ALU pass
+            Instruction::JpHl => {
+                self.pc = self.registers.hl();
             }
-            Instruction::Rst(target) => {
-                self.tick_inc(bus, self.sp); // internal: decrement SP
-                self.push_u16(self.pc, bus);
-                self.pc = target as u16;
+            Instruction::Jr(condition) => {
+                let offset = self.fetch_u8(bus) as i8;
+                if self.condition_met(condition) {
+                    self.pc = self.pc.wrapping_add_signed(offset as i16);
+                    self.tick(bus); // internal: add offset to PC
+                }
+            }
+            Instruction::Call(condition) => {
+                let address = self.fetch_u16(bus);
+                if self.condition_met(condition) {
+                    self.tick_inc(bus, self.sp); // internal: decrement SP
+                    self.push_u16(self.pc, bus);
+                    self.pc = address;
+                }
+            }
+            Instruction::Ret(condition) => {
+                if condition != Condition::Always {
+                    self.tick(bus); // internal: check the condition
+                }
+                if self.condition_met(condition) {
+                    self.pc = self.pop_u16(bus);
+                    self.tick(bus); // internal: load PC
+                }
             }
             Instruction::Reti => {
                 self.pc = self.pop_u16(bus);
                 self.tick(bus); // internal: load PC
                 self.ime = true;
             }
-            Instruction::LdImmSp => {
-                let address = self.fetch_u16(bus);
-                let [lo, hi] = self.sp.to_le_bytes();
-                self.write(bus, address, lo);
-                self.write(bus, address.wrapping_add(1), hi);
+            Instruction::Rst(target) => {
+                self.tick_inc(bus, self.sp); // internal: decrement SP
+                self.push_u16(self.pc, bus);
+                self.pc = target as u16;
             }
-            Instruction::LdSpHl => {
-                self.sp = self.registers.hl();
-                self.tick(bus); // internal: copy HL into SP
+            Instruction::Push(r) => {
+                let value = match r {
+                    R16Stack::BC => self.registers.bc(),
+                    R16Stack::DE => self.registers.de(),
+                    R16Stack::HL => self.registers.hl(),
+                    R16Stack::AF => self.registers.af(),
+                };
+                self.tick_inc(bus, self.sp); // internal: decrement SP
+                self.push_u16(value, bus);
             }
-            Instruction::AddSpE => {
-                self.sp = self.sp_plus_e(bus);
-                self.tick(bus); // internal: low byte add
-                self.tick(bus); // internal: high byte add
-            }
-            Instruction::LdHlSpE => {
-                let v = self.sp_plus_e(bus);
-                self.registers.set_hl(v);
-                self.tick(bus); // internal: 16-bit add
-            }
-            Instruction::Cpl => {
-                self.registers.a = !self.registers.a;
-                self.registers.f.n = true;
-                self.registers.f.h = true;
-            }
-            Instruction::Scf => {
-                let f = &mut self.registers.f;
-                f.n = false;
-                f.h = false;
-                f.c = true;
-            }
-            Instruction::Ccf => {
-                let f = &mut self.registers.f;
-                f.n = false;
-                f.h = false;
-                f.c = !f.c;
-            }
-            Instruction::Daa => {
-                self.daa();
+            Instruction::Pop(r) => {
+                let value = self.pop_u16(bus);
+                match r {
+                    R16Stack::BC => self.registers.set_bc(value),
+                    R16Stack::DE => self.registers.set_de(value),
+                    R16Stack::HL => self.registers.set_hl(value),
+                    R16Stack::AF => self.registers.set_af(value),
+                }
             }
         }
     }

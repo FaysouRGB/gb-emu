@@ -1,3 +1,4 @@
+mod envelope;
 mod length;
 mod noise;
 mod square;
@@ -42,10 +43,10 @@ impl Apu {
             0xFF26 => {
                 (self.powered as u8) << 7
                     | 0x70
+                    | (self.ch4.enabled as u8) << 3
+                    | (self.ch3.enabled as u8) << 2
                     | (self.ch2.enabled as u8) << 1
                     | self.ch1.enabled as u8
-                    | (self.ch3.enabled as u8) << 2
-                    | (self.ch4.enabled as u8) << 3
             }
             0xFF10..=0xFF2F => {
                 self.regs[(address - 0xFF10) as usize] | READ_MASK[(address - 0xFF10) as usize]
@@ -74,13 +75,7 @@ impl Apu {
                 }
                 self.powered = on;
             }
-            0xFF30..=0xFF3F => {
-                if let Some(i) = self.ch3.ram_index((address - 0xFF30) as usize) {
-                    self.wave_ram[i] = value;
-                }
-            }
-
-            _ if !self.powered => match address {
+            0xFF10..=0xFF2F if !self.powered => match address {
                 0xFF11 => self.ch1.length.load((value & 0x3F) as u16),
                 0xFF16 => self.ch2.length.load((value & 0x3F) as u16),
                 0xFF1B => self.ch3.length.load(value as u16),
@@ -102,14 +97,19 @@ impl Apu {
                     _ => {}
                 }
             }
+            0xFF30..=0xFF3F => {
+                if let Some(i) = self.ch3.ram_index((address - 0xFF30) as usize) {
+                    self.wave_ram[i] = value;
+                }
+            }
             _ => unreachable!(),
         }
     }
 
     pub(crate) fn tick(&mut self, cycles: u8) {
         if self.powered {
-            self.ch2.tick(cycles);
             self.ch1.tick(cycles);
+            self.ch2.tick(cycles);
             self.ch3.tick(cycles, &self.wave_ram);
             self.ch4.tick(cycles);
         }
@@ -121,6 +121,31 @@ impl Apu {
             self.sample_timer -= CPU_HZ;
             self.push_sample();
         }
+    }
+
+    pub(crate) fn clock_frame_sequencer(&mut self) {
+        if !self.powered {
+            return;
+        }
+        match self.frame_step {
+            0 | 4 => self.clock_length(),
+            2 | 6 => {
+                self.clock_length();
+                self.ch1.clock_sweep();
+            }
+            7 => self.clock_envelope(),
+            _ => {}
+        }
+        self.frame_step = (self.frame_step + 1) & 7;
+    }
+
+    pub(crate) fn set_sample_rate(&mut self, rate: u32) {
+        self.sample_rate = rate;
+        self.hp_factor = 0.999958f32.powf(CPU_HZ as f32 / rate as f32);
+    }
+
+    pub(crate) fn take_samples(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.samples)
     }
 
     fn push_sample(&mut self) {
@@ -154,41 +179,13 @@ impl Apu {
         self.samples.push(right);
     }
 
-    pub(crate) fn set_sample_rate(&mut self, rate: u32) {
-        self.sample_rate = rate;
-        self.hp_factor = 0.999958f32.powf(CPU_HZ as f32 / rate as f32);
-    }
-
-    pub(crate) fn take_samples(&mut self) -> Vec<f32> {
-        std::mem::take(&mut self.samples)
-    }
-
-    pub(crate) fn clock_frame_sequencer(&mut self) {
-        if !self.powered {
-            return;
-        }
-        match self.frame_step {
-            0 | 4 => self.clock_length(),
-            2 | 6 => {
-                self.clock_length();
-                self.clock_sweep();
-            }
-            7 => self.clock_envelope(),
-            _ => {}
-        }
-        self.frame_step = (self.frame_step + 1) & 7;
-    }
-
     fn clock_length(&mut self) {
         self.ch1.clock_length();
         self.ch2.clock_length();
         self.ch3.clock_length();
         self.ch4.clock_length();
     }
-    fn clock_sweep(&mut self) {
-        self.ch1.clock_sweep();
-        self.ch2.clock_sweep();
-    }
+
     fn clock_envelope(&mut self) {
         self.ch1.clock_envelope();
         self.ch2.clock_envelope();

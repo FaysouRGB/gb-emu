@@ -1,15 +1,13 @@
-const DIVISORS: [u32; 8] = [8, 16, 32, 48, 64, 80, 96, 112];
-
+use super::envelope::Envelope;
 use super::length::Length;
+
+const DIVISORS: [u32; 8] = [8, 16, 32, 48, 64, 80, 96, 112];
 
 #[derive(Default)]
 pub(super) struct Noise {
     pub(super) enabled: bool,
-    dac_on: bool,
     pub(super) length: Length<64>,
-    nrx2: u8,
-    volume: u8,
-    env_timer: u8,
+    envelope: Envelope,
     nr43: u8,
     timer: u32,
     lfsr: u16,
@@ -20,9 +18,8 @@ impl Noise {
         match offset {
             0 => self.length.load((value & 0x3F) as u16),
             1 => {
-                self.nrx2 = value;
-                self.dac_on = value & 0xF8 != 0;
-                if !self.dac_on {
+                self.envelope.write(value);
+                if !self.envelope.dac_on() {
                     self.enabled = false;
                 }
             }
@@ -37,19 +34,6 @@ impl Noise {
             }
             _ => unreachable!(),
         }
-    }
-
-    fn period(&self) -> u32 {
-        DIVISORS[(self.nr43 & 0b111) as usize] << (self.nr43 >> 4)
-    }
-
-    fn trigger(&mut self, next_clocks_length: bool) {
-        self.enabled = self.dac_on;
-        self.length.trigger(next_clocks_length);
-        self.volume = self.nrx2 >> 4;
-        self.env_timer = self.nrx2 & 0b111;
-        self.timer = self.period();
-        self.lfsr = 0x7FFF;
     }
 
     pub(super) fn tick(&mut self, cycles: u8) {
@@ -72,33 +56,32 @@ impl Noise {
         }
     }
 
+    pub(super) fn clock_envelope(&mut self) {
+        self.envelope.clock();
+    }
+
     pub(super) fn power_off(&mut self) {
         let counter = self.length.counter;
         *self = Self::default();
         self.length.counter = counter;
     }
 
-    pub(super) fn clock_envelope(&mut self) {
-        let period = self.nrx2 & 0b111;
-        if period == 0 {
-            return;
-        }
-        self.env_timer = self.env_timer.saturating_sub(1);
-        if self.env_timer == 0 {
-            self.env_timer = period;
-            let up = self.nrx2 & 0b1000 != 0;
-            if up && self.volume < 15 {
-                self.volume += 1;
-            } else if !up && self.volume > 0 {
-                self.volume -= 1;
-            }
-        }
-    }
-
     pub(super) fn output(&self) -> u8 {
         if !self.enabled {
             return 0;
         }
-        (!self.lfsr & 1) as u8 * self.volume
+        (!self.lfsr & 1) as u8 * self.envelope.volume()
+    }
+
+    fn trigger(&mut self, next_clocks_length: bool) {
+        self.enabled = self.envelope.dac_on();
+        self.length.trigger(next_clocks_length);
+        self.envelope.trigger();
+        self.timer = self.period();
+        self.lfsr = 0x7FFF;
+    }
+
+    fn period(&self) -> u32 {
+        DIVISORS[(self.nr43 & 0b111) as usize] << (self.nr43 >> 4)
     }
 }

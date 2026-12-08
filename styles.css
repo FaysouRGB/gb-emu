@@ -3,96 +3,159 @@
 @source "./index.js";
 
 @font-face {
-    font-family: "Silkscreen";
-    src: url("../fonts/Silkscreen-Regular.ttf") format("truetype");
-    font-display: swap;
+  font-family: "Silkscreen";
+  src: url("../fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-display: swap;
 }
 
 @theme {
-    --font-pixel: "Silkscreen", monospace;
+  --font-pixel: "Silkscreen", monospace;
 }
 
 @layer components {
-    #gb-container {
-        --cut: 48px;
-        @apply m-6 bg-neutral-800 p-px;
-        clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+  #gb-container {
+    --cut: 48px;
+    @apply m-6 bg-neutral-800 p-px;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%
+    );
 
-        @variant max-sm {
-            @apply m-0 p-0;
-            clip-path: none;
-        }
+    @variant max-sm {
+      @apply m-0 p-0;
+      clip-path: none;
     }
 
-    #gb-body {
-        @apply flex w-100 max-w-[92vw] flex-col gap-8 bg-black px-6 pt-5 pb-10;
-        clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut) + 0.6px), calc(100% - var(--cut) + 0.6px) 100%, 0 100%);
+    &:has(.full) {
+      clip-path: none;
+    }
+  }
 
-        @variant max-sm {
-            @apply h-dvh w-screen justify-between pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+40px)];
-            clip-path: none;
-        }
+  #gb-body {
+    @apply flex w-100 max-w-[92vw] flex-col gap-8 bg-black px-6 pt-5 pb-10;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - var(--cut) + 0.6px),
+      calc(100% - var(--cut) + 0.6px) 100%,
+      0 100%
+    );
+
+    @variant max-sm {
+      @apply h-dvh w-screen justify-between pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+40px)];
+      clip-path: none;
     }
 
-    .screen {
-        @apply relative border border-neutral-700 bg-neutral-950;
+    &:has(.full) {
+      clip-path: none;
+    }
+  }
 
-        & canvas {
-            @apply block aspect-10/9 w-full opacity-0 transition-opacity duration-700 [image-rendering:pixelated];
-        }
+  .screen {
+    @apply relative border border-neutral-700 bg-neutral-950;
 
-        &.on canvas {
-            @apply opacity-100;
-        }
-
-        &::after {
-            content: "";
-            @apply pointer-events-none absolute inset-0;
-            box-shadow: inset 0 0 18px rgb(0 0 0 / 0.5);
-        }
+    & canvas {
+      @apply block aspect-10/9 w-full opacity-0 transition-opacity duration-700 [image-rendering:pixelated];
     }
 
-    .dialog {
-        @apply m-auto w-80 max-w-[92vw] border border-neutral-700 bg-black p-6 text-neutral-300 backdrop:bg-black/70;
+    &.on canvas {
+      @apply opacity-100;
     }
 
-    .game-row {
-        @apply flex w-full cursor-pointer items-center gap-3 p-2 text-left transition-colors duration-100 odd:bg-neutral-900 even:bg-neutral-950 hover:bg-neutral-800;
+    &.full {
+      @apply fixed inset-0 z-50 flex items-center justify-center border-0 bg-black;
+
+      &:not(.awake) {
+        @apply cursor-none;
+      }
+
+      & canvas {
+        @apply w-[min(100vw,calc(100dvh*10/9))];
+      }
+    }
+  }
+
+  .screen-buttons {
+    @apply pointer-events-none absolute top-1.5 right-1.5 flex flex-col gap-1 opacity-0 transition-opacity duration-300;
+
+    .screen.awake & {
+      @apply pointer-events-auto opacity-100;
+    }
+  }
+
+  .screen-button {
+    @apply grid size-6 cursor-pointer place-items-center border border-neutral-700 bg-black/60 text-neutral-400 opacity-60 transition-opacity duration-100 hover:opacity-100;
+
+    & svg {
+      @apply size-3 fill-none stroke-current stroke-[1.5];
     }
 
-    .links a {
-        @apply text-neutral-500 hover:text-neutral-200;
+    .screen:not(.full) & .exit,
+    .screen.full & .enter,
+    .screen:not(.muted) & .sound-off,
+    .screen.muted & .sound-on {
+      @apply hidden;
     }
+  }
 
-    .key {
-        @apply cursor-pointer touch-none border border-neutral-700 bg-neutral-900 text-[10px] text-neutral-300 transition-colors duration-100;
+  .bezel {
+    @apply flex flex-col gap-3 border border-neutral-800 p-5 pb-3;
+  }
 
-        &.pressed {
-            @apply bg-black;
-        }
+  .dialog {
+    @apply m-auto w-80 max-w-[92vw] border border-neutral-700 bg-black p-6 text-neutral-300;
+    @apply opacity-0 transition-[opacity,display,overlay] transition-discrete duration-150 open:opacity-100 starting:open:opacity-0;
+    @apply backdrop:bg-transparent backdrop:transition-[background-color,display,overlay] backdrop:transition-discrete backdrop:duration-150 open:backdrop:bg-black/70 starting:open:backdrop:bg-transparent;
+  }
+
+  .game-row {
+    @apply flex w-full cursor-pointer items-center gap-3 p-2 text-left transition-colors duration-100 odd:bg-neutral-900 even:bg-neutral-950 hover:bg-neutral-800;
+  }
+
+  .links > * {
+    @apply cursor-pointer text-neutral-500 hover:text-neutral-200;
+  }
+
+  .control-row {
+    @apply flex justify-between p-3 text-[9px] odd:bg-neutral-900 even:bg-neutral-950;
+
+    & span:last-child {
+      @apply text-neutral-500;
     }
+  }
 
-    .face-key {
-        @apply size-12 place-self-center max-sm:size-15;
+  .key {
+    @apply cursor-pointer touch-none border border-neutral-700 bg-neutral-900 text-[10px] text-neutral-300 transition-colors duration-100;
+
+    &.pressed {
+      @apply bg-black;
     }
+  }
 
-    .bar-key {
-        @apply flex flex-col items-center gap-2;
+  .face-key {
+    @apply size-12 place-self-center max-sm:size-15;
+  }
 
-        & .key {
-            @apply h-3 w-12;
-        }
+  .bar-key {
+    @apply flex flex-col items-center gap-2;
+
+    & .key {
+      @apply h-3 w-12;
     }
+  }
 
-    .dpad polygon {
-        @apply cursor-pointer touch-none fill-neutral-900 stroke-neutral-700 transition-colors duration-100 [vector-effect:non-scaling-stroke];
+  .dpad polygon {
+    @apply cursor-pointer touch-none fill-neutral-900 stroke-neutral-700 transition-colors duration-100 [vector-effect:non-scaling-stroke];
 
-        &.pressed {
-            @apply fill-black;
-        }
+    &.pressed {
+      @apply fill-black;
     }
+  }
 
-    .dpad .arrow {
-        @apply pointer-events-none fill-neutral-500 stroke-none;
-    }
+  .dpad .arrow {
+    @apply pointer-events-none fill-neutral-500 stroke-none;
+  }
 }

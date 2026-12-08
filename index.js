@@ -17,12 +17,31 @@ const screen = document.getElementById("gb-screen").getContext("2d");
 const screenBox = document.getElementById("screen");
 const romName = document.getElementById("rom-name");
 const errorDialog = document.getElementById("error");
+const errorTitle = document.getElementById("error-title");
 const errorMessage = document.getElementById("error-message");
 const library = document.getElementById("library");
+const screenButtons = document.getElementById("screen-buttons");
+
+const PAD_BUTTONS = {
+    0: "KeyZ",
+    1: "KeyX",
+    8: "Backspace",
+    9: "Enter",
+    12: "ArrowUp",
+    13: "ArrowDown",
+    14: "ArrowLeft",
+    15: "ArrowRight",
+};
 
 let emu = null;
 let audio = null;
+let volume = null;
+let muted = localStorage.getItem("muted") === "1";
 let nextAudioTime = 0;
+let padHeld = {};
+let idleTimer = 0;
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
 await init();
 
@@ -41,6 +60,12 @@ document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveGame();
 });
 
+function showError(title, message) {
+    errorTitle.textContent = title;
+    errorMessage.textContent = message;
+    errorDialog.showModal();
+}
+
 function powerOff(error) {
     const crashed = error instanceof WebAssembly.RuntimeError;
     if (!crashed) {
@@ -50,14 +75,49 @@ function powerOff(error) {
     emu = null;
     screenBox.classList.remove("on");
     romName.textContent = "INSERT ROM";
-    errorMessage.textContent = crashed ? "The emulator crashed." : error.message;
-    errorDialog.showModal();
+    showError("GAME STOPPED", crashed ? "The emulator crashed." : error.message);
 }
 
 function startAudio() {
-    audio ??= new AudioContext();
+    if (!audio) {
+        audio = new AudioContext();
+        volume = audio.createGain();
+        volume.connect(audio.destination);
+        applyMute();
+    }
     audio.resume();
 }
+
+function applyMute() {
+    screenBox.classList.toggle("muted", muted);
+    if (volume) volume.gain.value = muted ? 0 : 1;
+}
+
+applyMute();
+
+const muteButton = document.getElementById("mute");
+muteButton.addEventListener("click", () => {
+    muteButton.blur();
+    muted = !muted;
+    localStorage.setItem("muted", muted ? "1" : "0");
+    applyMute();
+});
+
+function wake() {
+    screenBox.classList.add("awake");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+        if (!screenButtons.matches(":hover")) screenBox.classList.remove("awake");
+    }, 2000);
+}
+
+screenBox.addEventListener("pointermove", wake);
+screenBox.addEventListener("pointerdown", wake);
+screenBox.addEventListener("pointerleave", (event) => {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(idleTimer);
+    screenBox.classList.remove("awake");
+});
 
 function start(rom, name) {
     saveGame();
@@ -78,14 +138,60 @@ function start(rom, name) {
 
 romName.addEventListener("click", () => library.showModal());
 
-document.getElementById("rom").addEventListener("change", async (event) => {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file) return;
+const controls = document.getElementById("controls");
+document.getElementById("controls-button").addEventListener("click", () => controls.showModal());
 
+const fullscreenButton = document.getElementById("fullscreen");
+fullscreenButton.addEventListener("click", () => {
+    fullscreenButton.blur();
+    if (!screenBox.classList.contains("full")) {
+        screenBox.classList.add("full");
+        screenBox.requestFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else {
+        screenBox.classList.remove("full");
+    }
+});
+
+document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) screenBox.classList.remove("full");
+});
+
+document.addEventListener("keydown", (e) => {
+    if (e.code === "Escape" && !document.fullscreenElement) screenBox.classList.remove("full");
+});
+
+async function loadFile(file) {
     library.close();
+    if (!file.name.toLowerCase().endsWith(".gb")) {
+        showError("WRONG FILE", `${file.name} is not a .gb file.`);
+        return;
+    }
     startAudio();
     start(new Uint8Array(await file.arrayBuffer()));
+}
+
+document.getElementById("rom").addEventListener("change", (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (file) loadFile(file);
+});
+
+document.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    document.body.classList.add("dragging");
+});
+
+document.addEventListener("dragleave", (event) => {
+    if (!event.relatedTarget) document.body.classList.remove("dragging");
+});
+
+document.addEventListener("drop", (event) => {
+    event.preventDefault();
+    document.body.classList.remove("dragging");
+    const file = event.dataTransfer.files[0];
+    if (file) loadFile(file);
 });
 
 const rowTemplate = document.getElementById("game-row");
@@ -156,7 +262,7 @@ function playSamples(samples) {
 
     const source = audio.createBufferSource();
     source.buffer = buffer;
-    source.connect(audio.destination);
+    source.connect(volume);
     source.start(nextAudioTime);
     nextAudioTime += buffer.duration;
 }
@@ -174,7 +280,27 @@ function runFrames() {
     screen.putImageData(new ImageData(pixels, 160, 144), 0, 0);
 }
 
+function pollGamepads() {
+    const held = {};
+    for (const pad of navigator.getGamepads?.() ?? []) {
+        if (!pad) continue;
+        for (const [index, code] of Object.entries(PAD_BUTTONS)) {
+            if (pad.buttons[index]?.pressed) held[code] = true;
+        }
+        const [x = 0, y = 0] = pad.axes;
+        if (x < -0.5) held.ArrowLeft = true;
+        if (x > 0.5) held.ArrowRight = true;
+        if (y < -0.5) held.ArrowUp = true;
+        if (y > 0.5) held.ArrowDown = true;
+    }
+    for (const code of Object.values(PAD_BUTTONS)) {
+        if (!held[code] !== !padHeld[code]) setKey(code, !!held[code]);
+    }
+    padHeld = held;
+}
+
 function loop(now) {
+    pollGamepads();
     lag += now - last;
     last = now;
 

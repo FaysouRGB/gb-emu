@@ -1,5 +1,9 @@
 use super::length::Length;
 
+const TRIGGER_DELAY: u16 = 6;
+const CORRUPT_AT: u16 = 2;
+const ACCESS_WINDOW: u8 = 1;
+
 #[derive(Default)]
 pub(super) struct Wave {
     pub(super) enabled: bool,
@@ -12,10 +16,6 @@ pub(super) struct Wave {
     sample: u8,
     sample_age: u8,
 }
-
-const TRIGGER_DELAY: u16 = 6;
-const CORRUPT_AT: u16 = 2;
-const ACCESS_WINDOW: u8 = 1;
 
 impl Wave {
     pub(super) fn write(
@@ -46,23 +46,6 @@ impl Wave {
             }
             _ => unreachable!(),
         }
-    }
-
-    fn trigger(&mut self, next_clocks_length: bool, wave_ram: &mut [u8; 16]) {
-        // DMG bug: retriggering right as the channel fetches a byte corrupts wave RAM.
-        if self.enabled && self.timer == CORRUPT_AT {
-            let byte = (((self.position + 1) & 31) / 2) as usize;
-            if byte < 4 {
-                wave_ram[0] = wave_ram[byte];
-            } else {
-                let start = byte & !3;
-                wave_ram.copy_within(start..start + 4, 0);
-            }
-        }
-        self.enabled = self.dac_on;
-        self.length.trigger(next_clocks_length);
-        self.timer = (2048 - self.freq) * 2 + TRIGGER_DELAY;
-        self.position = 0;
     }
 
     pub(super) fn tick(&mut self, cycles: u8, wave_ram: &[u8; 16]) {
@@ -118,5 +101,22 @@ impl Wave {
             2 => self.sample >> 1,
             _ => self.sample >> 2,
         }
+    }
+
+    fn trigger(&mut self, next_clocks_length: bool, wave_ram: &mut [u8; 16]) {
+        // DMG bug: retriggering right as the channel fetches a byte corrupts wave RAM.
+        if self.enabled && self.timer == CORRUPT_AT {
+            let byte = (((self.position + 1) & 31) / 2) as usize;
+            if byte < 4 {
+                wave_ram[0] = wave_ram[byte];
+            } else {
+                let start = byte & !3;
+                wave_ram.copy_within(start..start + 4, 0);
+            }
+        }
+        self.enabled = self.dac_on;
+        self.length.trigger(next_clocks_length);
+        self.timer = (2048 - self.freq) * 2 + TRIGGER_DELAY;
+        self.position = 0;
     }
 }

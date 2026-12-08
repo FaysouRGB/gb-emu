@@ -7,6 +7,23 @@
     <title>Faycal's Game Boy</title>
     <meta name="description" content="A Game Boy emulator written in Rust and compiled to WebAssembly.">
     <meta name="keywords" content="Game Boy, Emulator, Rust, WebAssembly">
+    <meta name="author" content="Fayçal Beghalia">
+    <link rel="canonical" href="https://gb.faycal-beghalia.dev/">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="FaysouRGB">
+    <meta property="og:title" content="FaysouRGB · Game Boy emulator in Rust">
+    <meta property="og:description" content="A Game Boy emulator written in Rust and compiled to WebAssembly. Play in your browser, with keyboard, touch or gamepad.">
+    <meta property="og:url" content="https://gb.faycal-beghalia.dev/">
+    <meta property="og:image" content="https://gb.faycal-beghalia.dev/og.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The FaysouRGB emulator running Tobu Tobu Girl, next to the project title.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="FaysouRGB · Game Boy emulator in Rust">
+    <meta name="twitter:description" content="A Game Boy emulator written in Rust and compiled to WebAssembly. Play in your browser.">
+    <meta name="twitter:image" content="https://gb.faycal-beghalia.dev/og.png">
     <meta name="theme-color" content="#000000">
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="icon-192.png">
@@ -23,11 +40,21 @@
     <div id="gb-container">
         <div id="gb-body">
             <button id="rom-name"
-                class="cursor-pointer self-center border border-dashed border-neutral-700 px-3.5 py-2 text-[8px] text-neutral-400 hover:border-neutral-400 hover:text-neutral-200">INSERT ROM</button>
+                class="cursor-pointer self-center border border-dashed border-neutral-700 px-3.5 py-2 text-[8px] text-neutral-400 hover:border-neutral-400 hover:text-neutral-200 in-[.dragging]:border-neutral-200 in-[.dragging]:text-neutral-200">INSERT ROM</button>
 
-            <div class="flex flex-col gap-3 border border-neutral-800 p-5 pb-3">
+            <div class="bezel">
                 <div id="screen" class="screen">
                     <canvas id="gb-screen" width="160" height="144"></canvas>
+                    <div id="screen-buttons" class="screen-buttons">
+                        <button id="fullscreen" class="screen-button max-sm:hidden" tabindex="-1" aria-label="Toggle fullscreen">
+                            <svg class="enter" viewBox="0 0 16 16"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4" /></svg>
+                            <svg class="exit" viewBox="0 0 16 16"><path d="M5 1v4H1M11 1v4h4M15 11h-4v4M1 11h4v4" /></svg>
+                        </button>
+                        <button id="mute" class="screen-button" tabindex="-1" aria-label="Toggle sound">
+                            <svg class="sound-on" viewBox="0 0 16 16"><path d="M1 6h3l4-3v10l-4-3H1zM10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9" /></svg>
+                            <svg class="sound-off" viewBox="0 0 16 16"><path d="M1 6h3l4-3v10l-4-3H1zM10.5 6l4 4M14.5 6l-4 4" /></svg>
+                        </button>
+                    </div>
                 </div>
                 <span class="text-[9px] text-neutral-500">FaysouRGB ®</span>
             </div>
@@ -57,13 +84,30 @@
         </div>
     </div>
 
-    <!-- hidden on phones, where the console fills the screen -->
     <footer class="links mb-6 flex gap-8 text-[9px] max-sm:hidden">
+        <button id="controls-button">Controls</button>
         <a href="https://www.linkedin.com/in/faycal-beghalia" target="_blank" rel="noopener">LinkedIn</a>
         <a href="https://faycal-beghalia.dev" target="_blank" rel="noopener">Portfolio</a>
         <a href="https://github.com/FaysouRGB" target="_blank" rel="noopener">GitHub</a>
         <a href="mailto:faycalbeghalia@outlook.fr">Email</a>
     </footer>
+
+    <dialog id="controls" class="dialog">
+        <div class="mb-4 flex items-center justify-between">
+            <p class="text-[10px]">CONTROLS</p>
+            <form method="dialog">
+                <button class="key size-7" aria-label="Close">X</button>
+            </form>
+        </div>
+        <div class="border border-neutral-800">
+            <p class="control-row"><span>D-PAD</span><span>ARROW KEYS</span></p>
+            <p class="control-row"><span>A</span><span>X</span></p>
+            <p class="control-row"><span>B</span><span>Z</span></p>
+            <p class="control-row"><span>START</span><span>ENTER</span></p>
+            <p class="control-row"><span>SELECT</span><span>BACKSPACE</span></p>
+        </div>
+        <p class="mt-4 text-[8px] leading-relaxed text-neutral-500">Press any gamepad button to connect it.</p>
+    </dialog>
 
     <dialog id="library" class="dialog">
         <div class="mb-4 flex items-center justify-between">
@@ -90,7 +134,7 @@
     </template>
 
     <dialog id="error" class="dialog">
-        <p class="mb-3 text-[10px]">GAME STOPPED</p>
+        <p id="error-title" class="mb-3 text-[10px]"></p>
         <p id="error-message" class="mb-6 text-[8px] leading-relaxed text-neutral-400"></p>
         <form method="dialog" class="flex justify-end">
             <button class="key px-4 py-2" autofocus>OK</button>

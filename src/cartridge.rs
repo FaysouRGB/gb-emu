@@ -101,69 +101,6 @@ impl Cartridge {
         }
     }
 
-    fn low_bank(&self) -> usize {
-        match self.mbc {
-            Mbc::Mbc1 {
-                upper, mode: true, ..
-            } => (upper as usize) << 5,
-            _ => 0,
-        }
-    }
-
-    fn high_bank(&self) -> usize {
-        match self.mbc {
-            Mbc::None => 1,
-            Mbc::Mbc1 {
-                rom_bank, upper, ..
-            } => ((upper as usize) << 5) | rom_bank as usize,
-            Mbc::Mbc2 { rom_bank, .. } | Mbc::Mbc3 { rom_bank, .. } => rom_bank as usize,
-            Mbc::Mbc5 { rom_bank, .. } => rom_bank as usize,
-        }
-    }
-
-    fn ram_index(&self, address: u16) -> Option<usize> {
-        let bank = match self.mbc {
-            Mbc::None => return None,
-            Mbc::Mbc1 {
-                ram_enabled: false, ..
-            }
-            | Mbc::Mbc2 {
-                ram_enabled: false, ..
-            }
-            | Mbc::Mbc3 {
-                ram_enabled: false, ..
-            } => return None,
-            Mbc::Mbc2 { .. } => 0,
-            Mbc::Mbc1 { upper, mode, .. } => {
-                if mode {
-                    upper as usize
-                } else {
-                    0
-                }
-            }
-            Mbc::Mbc3 { ram_bank, .. } if ram_bank <= 3 => ram_bank as usize,
-            Mbc::Mbc3 { .. }
-            | Mbc::Mbc5 {
-                ram_enabled: false, ..
-            } => return None,
-            Mbc::Mbc5 { ram_bank, .. } => ram_bank as usize,
-        };
-        let index = bank * 0x2000 + (address - 0xA000) as usize;
-        // Unconnected address lines: banks and addresses past the end wrap around.
-        // (This is also what makes MBC2's 512 bytes repeat across A000-BFFF.)
-        (!self.ram.is_empty()).then(|| index % self.ram.len())
-    }
-
-    /// Bank numbers wider than the ROM wrap, because the extra bank bits go nowhere.
-    fn rom_index(&self, bank: usize, offset: usize) -> usize {
-        let banks = (self.rom.len() / 0x4000).max(1);
-        (bank % banks) * 0x4000 + offset
-    }
-
-    fn is_mbc2(&self) -> bool {
-        matches!(self.mbc, Mbc::Mbc2 { .. })
-    }
-
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         let index = match address {
@@ -237,5 +174,63 @@ impl Cartridge {
                 _ => {}
             },
         }
+    }
+    fn low_bank(&self) -> usize {
+        match self.mbc {
+            Mbc::Mbc1 {
+                upper, mode: true, ..
+            } => (upper as usize) << 5,
+            _ => 0,
+        }
+    }
+
+    fn high_bank(&self) -> usize {
+        match self.mbc {
+            Mbc::None => 1,
+            Mbc::Mbc1 {
+                rom_bank, upper, ..
+            } => ((upper as usize) << 5) | rom_bank as usize,
+            Mbc::Mbc2 { rom_bank, .. } | Mbc::Mbc3 { rom_bank, .. } => rom_bank as usize,
+            Mbc::Mbc5 { rom_bank, .. } => rom_bank as usize,
+        }
+    }
+
+    /// Bank numbers wider than the ROM wrap, because the extra bank bits go nowhere.
+    fn rom_index(&self, bank: usize, offset: usize) -> usize {
+        let banks = (self.rom.len() / 0x4000).max(1);
+        (bank % banks) * 0x4000 + offset
+    }
+
+    fn ram_index(&self, address: u16) -> Option<usize> {
+        let (enabled, bank) = match self.mbc {
+            Mbc::None => (false, 0),
+            Mbc::Mbc1 {
+                ram_enabled,
+                upper,
+                mode,
+                ..
+            } => (ram_enabled, if mode { upper as usize } else { 0 }),
+            Mbc::Mbc2 { ram_enabled, .. } => (ram_enabled, 0),
+            Mbc::Mbc3 {
+                ram_enabled,
+                ram_bank,
+                ..
+            } => (ram_enabled && ram_bank <= 3, ram_bank as usize),
+            Mbc::Mbc5 {
+                ram_enabled,
+                ram_bank,
+                ..
+            } => (ram_enabled, ram_bank as usize),
+        };
+        if !enabled || self.ram.is_empty() {
+            return None;
+        }
+        // Unconnected address lines: banks and addresses past the end wrap around.
+        // (This is also what makes MBC2's 512 bytes repeat across A000-BFFF.)
+        Some((bank * 0x2000 + (address - 0xA000) as usize) % self.ram.len())
+    }
+
+    fn is_mbc2(&self) -> bool {
+        matches!(self.mbc, Mbc::Mbc2 { .. })
     }
 }
