@@ -35,7 +35,6 @@ fn result(emu: &Emulator) -> Option<Result<(), String>> {
     if out.contains("Failed") {
         return Some(Err(out));
     }
-    // Cartridges with RAM report at $A000: status, then signature DE B0 61, then text.
     let ram = emu.save_data()?;
     if ram.get(1..4) != Some(&[0xDE, 0xB0, 0x61]) || ram[0] == 0x80 {
         return None;
@@ -54,6 +53,5 @@ blargg_tests! {
     mem_timing_1 => "blargg/roms/mem_timing_1.gb",
     mem_timing_2 => "blargg/roms/mem_timing_2.gb",
     oam_bug      => "blargg/roms/oam_bug.gb",
-    #[ignore = "no APU yet"]
     dmg_sound    => "blargg/roms/dmg_sound.gb",
 }

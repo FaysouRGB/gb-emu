@@ -35,6 +35,32 @@
         const ctx = document.getElementById("screen").getContext("2d");
         let emu = null;
 
+        let audio = null;
+        let nextTime = 0;
+
+        function playSamples(samples) {
+            const frames = samples.length / 2;
+            if (frames === 0) return;
+
+            const buffer = audio.createBuffer(2, frames, audio.sampleRate);
+            const left = buffer.getChannelData(0);
+            const right = buffer.getChannelData(1);
+            for (let i = 0; i < frames; i++) {
+                left[i] = samples[2 * i];
+                right[i] = samples[2 * i + 1];
+            }
+
+            const now = audio.currentTime;
+            if (nextTime < now) nextTime = now + 0.05;
+            if (nextTime > now + 0.2) return;
+
+            const source = audio.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audio.destination);
+            source.start(nextTime);
+            nextTime += buffer.duration;
+        }
+
         function saveGame() {
             if (!emu) return;
             const ram = emu.save_data();
@@ -55,6 +81,9 @@
             const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());
             saveGame();
             emu = new Emulator();
+            audio ??= new AudioContext();
+            audio.resume(); // no await: if the browser blocks audio, the game still loads
+            emu.set_sample_rate(audio.sampleRate);
             emu.load_rom(bytes);
             loadGame();
         });
@@ -85,6 +114,7 @@
                     emu.run_frame();
                     lag -= FRAME_MS;
                 }
+                playSamples(emu.take_samples());
                 const pixels = new Uint8ClampedArray(emu.frame_rgba());
                 ctx.putImageData(new ImageData(pixels, 160, 144), 0, 0);
             } else if (!emu) {

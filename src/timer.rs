@@ -19,6 +19,10 @@ impl Timer {
         }
     }
 
+    pub(crate) fn div_apu_bit(&self) -> bool {
+        self.counter & (1 << 12) != 0
+    }
+
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let before = self.signal();
         match address {

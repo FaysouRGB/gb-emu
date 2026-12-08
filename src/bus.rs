@@ -1,4 +1,6 @@
-use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::OamBug, ppu::Ppu, timer::Timer};
+use crate::{
+    Button, apu::Apu, cartridge::Cartridge, joypad::Joypad, ppu::OamBug, ppu::Ppu, timer::Timer,
+};
 
 // top of bus.rs
 const BOOT_ROM: &[u8; 256] = include_bytes!("../boot/boot.bin");
@@ -12,6 +14,7 @@ const BOOT_ROM: &[u8; 256] = include_bytes!("../boot/boot.bin");
 ///   FFFF       IE
 pub(crate) struct Bus {
     cartridge: Cartridge,
+    apu: Apu,
     boot_enabled: bool,
     joypad: Joypad,
     wram: [u8; 0x2000],
@@ -58,6 +61,7 @@ impl Bus {
         let a = address as usize;
         match address {
             0x0000..=0x00FF if self.boot_enabled => BOOT_ROM[a],
+            0xFF10..=0xFF3F => self.apu.read(address),
             0xFF00 => self.joypad.read(),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.read(address),
             0x8000..=0x9FFF => self.ppu.read(address),
@@ -82,6 +86,7 @@ impl Bus {
                 self.io[0x46] = value;
                 self.oam_dma(value);
             }
+            0xFF10..=0xFF3F => self.apu.write(address, value),
             0xFF00 => self.joypad.write(value),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.write(address, value),
             0x8000..=0x9FFF => self.ppu.write(address, value),
@@ -89,7 +94,13 @@ impl Bus {
             0xE000..=0xFDFF => self.wram[a - 0xE000] = value,
             0xFE00..=0xFE9F => self.ppu.write(address, value),
             0xFEA0..=0xFEFF => {}
-            0xFF04..=0xFF07 => self.timer.write(address, value),
+            0xFF04..=0xFF07 => {
+                let before = self.timer.div_apu_bit();
+                self.timer.write(address, value);
+                if before && !self.timer.div_apu_bit() {
+                    self.apu.clock_frame_sequencer();
+                }
+            }
             0xFF40..=0xFF45 | 0xFF47..=0xFF4B => self.ppu.write(address, value),
             0xFF0F => self.if_ = value & 0x1F,
             0xFF01..=0xFF7F => {
@@ -110,11 +121,24 @@ impl Bus {
     }
 
     pub(crate) fn tick(&mut self, cycles: u8) {
+        let before = self.timer.div_apu_bit();
         if self.timer.tick(cycles) {
             self.request_interrupt(2);
         }
+        if before && !self.timer.div_apu_bit() {
+            self.apu.clock_frame_sequencer();
+        }
+        self.apu.tick(cycles);
 
         self.if_ |= self.ppu.tick(cycles);
+    }
+
+    pub(crate) fn set_sample_rate(&mut self, rate: u32) {
+        self.apu.set_sample_rate(rate);
+    }
+
+    pub(crate) fn take_samples(&mut self) -> Vec<f32> {
+        self.apu.take_samples()
     }
 
     pub(crate) fn pending_interrupts(&self) -> u8 {
@@ -138,6 +162,7 @@ impl Default for Bus {
     fn default() -> Self {
         Self {
             cartridge: Cartridge::default(),
+            apu: Apu::default(),
             boot_enabled: true,
             joypad: Joypad::default(),
             wram: [0; 0x2000],

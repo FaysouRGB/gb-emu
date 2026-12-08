@@ -1,3 +1,4 @@
+mod apu;
 mod bus;
 mod cartridge;
 mod cpu;
@@ -28,6 +29,14 @@ impl Emulator {
 
     pub fn title(&self) -> String {
         self.gameboy.title()
+    }
+
+    pub fn set_sample_rate(&mut self, rate: u32) {
+        self.gameboy.set_sample_rate(rate);
+    }
+
+    pub fn take_samples(&mut self) -> Vec<f32> {
+        self.gameboy.take_samples()
     }
 
     pub fn save_data(&self) -> Option<Vec<u8>> {

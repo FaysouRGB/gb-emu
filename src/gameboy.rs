@@ -21,6 +21,14 @@ impl GameBoy {
         self.bus.load_rom(rom);
     }
 
+    pub(crate) fn set_sample_rate(&mut self, rate: u32) {
+        self.bus.set_sample_rate(rate);
+    }
+
+    pub(crate) fn take_samples(&mut self) -> Vec<f32> {
+        self.bus.take_samples()
+    }
+
     pub(crate) fn save_data(&self) -> Option<&[u8]> {
         self.bus.save_data()
     }
