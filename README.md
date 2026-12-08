@@ -1,6 +1,6 @@
 # Game Boy Emulator
 
-![FaysouRGB running Tobu Tobu Girl](og.png)
+![Game Boy emulator running Tobu Tobu Girl, Pokémon Green, Aoki Densetsu Shoot! and Bitterroot](img/demo.gif)
 
 A Game Boy (DMG) emulator written from scratch in Rust and compiled to WebAssembly. It runs in the browser on desktop and phones, with sound, battery saves and its own boot ROM.
 
