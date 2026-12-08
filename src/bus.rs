@@ -1,5 +1,8 @@
 use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::Ppu, timer::Timer};
 
+// top of bus.rs
+const BOOT_ROM: &[u8; 256] = include_bytes!("../boot/boot.bin");
+
 /// Memory map:
 ///   C000–DFFF  work RAM
 ///   E000–FDFF  echo of C000–DDFF
@@ -9,6 +12,7 @@ use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::Ppu, timer::Timer
 ///   FFFF       IE
 pub(crate) struct Bus {
     cartridge: Cartridge,
+    boot_enabled: bool,
     joypad: Joypad,
     wram: [u8; 0x2000],
     io: [u8; 0x80],
@@ -53,6 +57,7 @@ impl Bus {
     pub(crate) fn read(&self, address: u16) -> u8 {
         let a = address as usize;
         match address {
+            0x0000..=0x00FF if self.boot_enabled => BOOT_ROM[a],
             0xFF00 => self.joypad.read(),
             0x0000..=0x7FFF | 0xA000..=0xBFFF => self.cartridge.read(address),
             0x8000..=0x9FFF => self.ppu.read(address),
@@ -72,6 +77,7 @@ impl Bus {
     pub(crate) fn write(&mut self, address: u16, value: u8) {
         let a = address as usize;
         match address {
+            0xFF50 => self.boot_enabled = false, // one-way: nothing can map it back
             0xFF46 => {
                 self.io[0x46] = value;
                 self.oam_dma(value);
@@ -126,6 +132,7 @@ impl Default for Bus {
     fn default() -> Self {
         Self {
             cartridge: Cartridge::default(),
+            boot_enabled: true,
             joypad: Joypad::default(),
             wram: [0; 0x2000],
             io: [0; 0x80],

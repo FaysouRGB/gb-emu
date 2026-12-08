@@ -9,6 +9,9 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[profile.test]
+opt-level = 3
+
 [profile.release]
 lto = true
 codegen-units = 1

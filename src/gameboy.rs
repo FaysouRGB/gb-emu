@@ -10,7 +10,7 @@ pub(crate) struct GameBoy {
 impl Default for GameBoy {
     fn default() -> Self {
         Self {
-            cpu: Cpu::post_boot(),
+            cpu: Cpu::default(),
             bus: Bus::default(),
         }
     }
