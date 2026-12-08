@@ -74,7 +74,7 @@ impl Wave {
                 self.position = (self.position + 1) & 31;
                 self.sample_age = 0;
                 let byte = wave_ram[(self.position / 2) as usize];
-                self.sample = if self.position % 2 == 0 {
+                self.sample = if self.position.is_multiple_of(2) {
                     byte >> 4
                 } else {
                     byte & 0x0F

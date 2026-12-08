@@ -89,7 +89,7 @@ impl Apu {
             },
             0xFF10..=0xFF2F => {
                 self.regs[(address - 0xFF10) as usize] = value;
-                let next = self.frame_step % 2 == 0;
+                let next = self.frame_step.is_multiple_of(2);
                 match address {
                     0xFF10 => self.ch1.write_sweep(value),
                     0xFF11..=0xFF14 => self.ch1.write(address - 0xFF11, value, next),

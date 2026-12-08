@@ -17,3 +17,12 @@ DEF LCDCF_BGON   EQU %00000001
 
 ; Screen
 DEF SCRN_VBLANK  EQU 144  ; first VBlank line
+
+; Sound
+DEF rNR11     EQU $FF11   ; duty, length
+DEF rNR12     EQU $FF12   ; volume envelope
+DEF rNR13     EQU $FF13   ; frequency low 8 bits
+DEF rNR14     EQU $FF14   ; frequency high 3 bits, trigger
+DEF rNR50     EQU $FF24   ; master volume
+DEF rNR51     EQU $FF25   ; left/right routing
+DEF rNR52     EQU $FF26   ; sound on/off

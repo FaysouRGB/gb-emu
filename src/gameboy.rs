@@ -2,18 +2,10 @@ use crate::Button;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 
+#[derive(Default)]
 pub(crate) struct GameBoy {
     cpu: Cpu,
     bus: Bus,
-}
-
-impl Default for GameBoy {
-    fn default() -> Self {
-        Self {
-            cpu: Cpu::default(),
-            bus: Bus::default(),
-        }
-    }
 }
 
 impl GameBoy {

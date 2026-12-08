@@ -65,6 +65,23 @@ Boot:
 
     ld a, CENTER_X
     ldh [rSCX], a         ; rest at center
+
+    ; Chime
+    ld hl, rNR52
+    ld a, $F7
+    ld [hl-], a           ; NR52
+    ld [hl-], a           ; NR51
+    ld [hl-], a           ; NR50
+    ld l, LOW(rNR11)
+    ld [hl+], a           ; NR11
+    ld [hl+], a           ; NR12
+    ld [hl], $83          ; NR13: frequency $783, ~1048 Hz
+    inc l
+    ld [hl], $87          ; NR14: frequency high bits + trigger
+    ld c, 6
+    call WaitFrames       ; first note lasts 6 frames
+    dec l
+    ld [hl], $C1          ; NR13: frequency $7C1, ~2080 Hz (no retrigger, envelope keeps fading)
     ld c, 60              ; hold 60 frames
     call WaitFrames
 

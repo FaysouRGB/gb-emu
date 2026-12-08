@@ -3,128 +3,70 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Faycal's Game Boy</title>
     <meta name="description" content="A Game Boy emulator written in Rust and compiled to WebAssembly.">
-    <meta name="keywords" content="Game Boy, emulator, Rust, WebAssembly">
-    <title>FaysouRGB Game Boy Emulator</title>
+    <meta name="keywords" content="Game Boy, Emulator, Rust, WebAssembly">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="manifest" href="manifest.webmanifest">
+
+    <link rel="preload" href="fonts/Silkscreen-Regular.ttf" as="font" type="font/ttf" crossorigin>
+
+    <link rel="stylesheet" href="dist/styles.css">
+    <script type="module" src="index.js"></script>
 </head>
 
-<body>
-    <style>
-        canvas {
-            width: 480px;
-            image-rendering: pixelated;
-        }
-    </style>
-    <input type="file" id="rom" accept=".gb">
-    <br>
-    <canvas id="screen" width="160" height="144"></canvas>
-    <h1 id="msg">TEST</h1>
+<body
+    class="flex min-h-dvh flex-col items-center justify-center bg-black font-pixel text-neutral-300 select-none max-sm:touch-none">
+    <div id="gb-container">
+        <div id="gb-body">
+            <label
+                class="cursor-pointer self-center border border-dashed border-neutral-700 px-3.5 py-2 text-[8px] text-neutral-400 hover:border-neutral-400 hover:text-neutral-200">
+                <span id="rom-name">INSERT ROM</span>
+                <input type="file" id="rom" accept=".gb" class="hidden">
+            </label>
 
-    <script type="module">
-        import init, { Emulator, Button } from "./pkg/gb_emu.js";
-        await init();
+            <div class="flex flex-col gap-3 border border-neutral-800 p-5 pb-3">
+                <div id="screen" class="screen">
+                    <canvas id="gb-screen" width="160" height="144"></canvas>
+                </div>
+                <span class="text-[9px] text-neutral-500">FaysouRGB ®</span>
+            </div>
 
-        const KEYS = {
-            ArrowRight: Button.Right, ArrowLeft: Button.Left,
-            ArrowUp: Button.Up, ArrowDown: Button.Down,
-            KeyX: Button.A, KeyZ: Button.B,
-            Backspace: Button.Select, Enter: Button.Start,
-        };
+            <div class="flex items-center justify-between">
+                <svg class="dpad size-32 max-sm:size-40" viewBox="0 0 120 120">
+                    <polygon data-key="ArrowUp" points="40,1 80,1 80,40 60,60 40,40" />
+                    <polygon data-key="ArrowRight" points="119,40 119,80 80,80 60,60 80,40" />
+                    <polygon data-key="ArrowDown" points="80,119 40,119 40,80 60,60 80,80" />
+                    <polygon data-key="ArrowLeft" points="1,80 1,40 40,40 60,60 40,80" />
+                    <polygon class="arrow" points="60,14 66,22 54,22" />
+                    <polygon class="arrow" points="106,60 98,66 98,54" />
+                    <polygon class="arrow" points="60,106 54,98 66,98" />
+                    <polygon class="arrow" points="14,60 22,54 22,66" />
+                </svg>
 
-        const ctx = document.getElementById("screen").getContext("2d");
-        let emu = null;
+                <div class="grid size-32 grid-cols-2 grid-rows-2 max-sm:size-40">
+                    <button class="key face-key col-start-2 row-start-1" data-key="KeyX" tabindex="-1">A</button>
+                    <button class="key face-key col-start-1 row-start-2" data-key="KeyZ" tabindex="-1">B</button>
+                </div>
+            </div>
 
-        let audio = null;
-        let nextTime = 0;
+            <div class="flex justify-center gap-8 text-[7px] text-neutral-500">
+                <label class="bar-key"><button class="key" data-key="Backspace" tabindex="-1"></button>SELECT</label>
+                <label class="bar-key"><button class="key" data-key="Enter" tabindex="-1"></button>START</label>
+            </div>
+        </div>
+    </div>
 
-        function playSamples(samples) {
-            const frames = samples.length / 2;
-            if (frames === 0) return;
-
-            const buffer = audio.createBuffer(2, frames, audio.sampleRate);
-            const left = buffer.getChannelData(0);
-            const right = buffer.getChannelData(1);
-            for (let i = 0; i < frames; i++) {
-                left[i] = samples[2 * i];
-                right[i] = samples[2 * i + 1];
-            }
-
-            const now = audio.currentTime;
-            if (nextTime < now) nextTime = now + 0.05;
-            if (nextTime > now + 0.2) return;
-
-            const source = audio.createBufferSource();
-            source.buffer = buffer;
-            source.connect(audio.destination);
-            source.start(nextTime);
-            nextTime += buffer.duration;
-        }
-
-        function saveGame() {
-            if (!emu) return;
-            const ram = emu.save_data();
-            if (ram) localStorage.setItem("save:" + emu.title(), ram.toBase64());
-        }
-
-        function loadGame() {
-            const text = localStorage.getItem("save:" + emu.title());
-            if (text) emu.load_save(Uint8Array.fromBase64(text));
-        }
-
-        document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "hidden") saveGame();
-        });
-        window.addEventListener("pagehide", saveGame);
-
-        document.getElementById("rom").addEventListener("change", async (event) => {
-            const bytes = new Uint8Array(await event.target.files[0].arrayBuffer());
-            saveGame();
-            emu = new Emulator();
-            audio ??= new AudioContext();
-            audio.resume(); // no await: if the browser blocks audio, the game still loads
-            emu.set_sample_rate(audio.sampleRate);
-            emu.load_rom(bytes);
-            loadGame();
-        });
-
-        document.addEventListener("keydown", (e) => {
-            const button = KEYS[e.code];
-            if (emu && button !== undefined) {
-                emu.press(button);
-                e.preventDefault();
-            }
-        });
-        document.addEventListener("keyup", (e) => {
-            const button = KEYS[e.code];
-            if (emu && button !== undefined) emu.release(button);
-        });
-
-        const FRAME_MS = 70224 / 4194304 * 1000;
-        let last = performance.now();
-        let lag = 0;
-
-        function loop(now) {
-            lag += now - last;
-            last = now;
-            if (lag > 250) lag = FRAME_MS;
-
-            if (emu && lag >= FRAME_MS) {
-                while (lag >= FRAME_MS) {
-                    emu.run_frame();
-                    lag -= FRAME_MS;
-                }
-                playSamples(emu.take_samples());
-                const pixels = new Uint8ClampedArray(emu.frame_rgba());
-                ctx.putImageData(new ImageData(pixels, 160, 144), 0, 0);
-            } else if (!emu) {
-                lag = 0;
-            }
-            requestAnimationFrame(loop);
-        }
-        requestAnimationFrame(loop);
-
-    </script>
+    <!-- hidden on phones, where the console fills the screen -->
+    <footer class="links mb-6 flex gap-8 text-[9px] max-sm:hidden">
+        <a href="https://www.linkedin.com/in/faycal-beghalia" target="_blank" rel="noopener">LinkedIn</a>
+        <a href="https://faycal-beghalia.dev" target="_blank" rel="noopener">Portfolio</a>
+        <a href="https://github.com/FaysouRGB" target="_blank" rel="noopener">GitHub</a>
+        <a href="mailto:faycalbeghalia@outlook.fr">Email</a>
+    </footer>
 </body>
 
 </html>

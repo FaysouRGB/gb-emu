@@ -1,0 +1,90 @@
+@import "tailwindcss" source(none);
+@source "./index.html";
+@source "./index.js";
+
+@font-face {
+    font-family: "Silkscreen";
+    src: url("../fonts/Silkscreen-Regular.ttf") format("truetype");
+    font-display: swap;
+}
+
+@theme {
+    --font-pixel: "Silkscreen", monospace;
+}
+
+@layer components {
+    #gb-container {
+        --cut: 48px;
+        @apply m-6 bg-neutral-800 p-px;
+        clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
+
+        @variant max-sm {
+            @apply m-0 p-0;
+            clip-path: none;
+        }
+    }
+
+    #gb-body {
+        @apply flex w-[min(400px, 92vw)] flex-col gap-8 bg-black px-6 pt-5 pb-10;
+        clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut) + 0.6px), calc(100% - var(--cut) + 0.6px) 100%, 0 100%);
+
+        @variant max-sm {
+            @apply h-dvh w-screen justify-between pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+40px)];
+            clip-path: none;
+        }
+    }
+
+    .screen {
+        @apply relative border border-neutral-700 bg-neutral-950;
+
+        & canvas {
+            @apply block aspect-[10/9] w-full opacity-0 transition-opacity duration-700 [image-rendering:pixelated];
+        }
+
+        &.on canvas {
+            @apply opacity-100;
+        }
+
+        &::after {
+            content: "";
+            @apply pointer-events-none absolute inset-0;
+            box-shadow: inset 0 0 18px rgb(0 0 0 / 0.5);
+        }
+    }
+
+    .links a {
+        @apply text-neutral-500 hover:text-neutral-200;
+    }
+
+    .key {
+        @apply cursor-pointer touch-none border border-neutral-700 bg-neutral-900 text-[10px] text-neutral-300 transition-colors duration-100;
+
+        &.pressed {
+            @apply bg-black;
+        }
+    }
+
+    .face-key {
+        @apply size-12 place-self-center max-sm:size-15;
+    }
+
+    .bar-key {
+        @apply flex flex-col items-center gap-2;
+
+        & .key {
+            @apply h-3 w-12;
+        }
+    }
+
+    .dpad polygon {
+        @apply cursor-pointer touch-none fill-neutral-900 stroke-neutral-700 transition-colors duration-100 [vector-effect:non-scaling-stroke];
+
+        &.pressed {
+            @apply fill-black;
+        }
+    }
+
+    .dpad .arrow {
+        @apply pointer-events-none fill-neutral-500 stroke-none;
+    }
+}
