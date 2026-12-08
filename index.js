@@ -18,6 +18,7 @@ const screenBox = document.getElementById("screen");
 const romName = document.getElementById("rom-name");
 const errorDialog = document.getElementById("error");
 const errorMessage = document.getElementById("error-message");
+const library = document.getElementById("library");
 
 let emu = null;
 let audio = null;
@@ -53,17 +54,15 @@ function powerOff(error) {
     errorDialog.showModal();
 }
 
-document.getElementById("rom").addEventListener("change", async (event) => {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file) return;
+function startAudio() {
+    audio ??= new AudioContext();
+    audio.resume();
+}
 
-    const rom = new Uint8Array(await file.arrayBuffer());
+function start(rom, name) {
     saveGame();
     emu?.free();
     emu = new Emulator();
-    audio ??= new AudioContext();
-    audio.resume();
     emu.set_sample_rate(audio.sampleRate);
     try {
         emu.load_rom(rom);
@@ -73,9 +72,42 @@ document.getElementById("rom").addEventListener("change", async (event) => {
     }
     loadSave();
 
-    romName.textContent = emu.title().trim() || file.name.replace(/\.gb$/i, "");
+    romName.textContent = name ?? (emu.title().trim() || "CUSTOM ROM");
     screenBox.classList.add("on");
+}
+
+romName.addEventListener("click", () => library.showModal());
+
+document.getElementById("rom").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+
+    library.close();
+    startAudio();
+    start(new Uint8Array(await file.arrayBuffer()));
 });
+
+const rowTemplate = document.getElementById("game-row");
+const games = await fetch("games/games.json").then((response) => response.json());
+
+for (const game of games) {
+    const row = rowTemplate.content.firstElementChild.cloneNode(true);
+    row.querySelector("img").src = game.cover;
+    row.querySelector(".title").textContent = game.title;
+    row.querySelector(".credit").textContent = game.credit;
+    row.addEventListener("click", async () => {
+        library.close();
+        startAudio();
+        const response = await fetch(game.rom);
+        if (!response.ok) {
+            powerOff(new Error(`Couldn't download ${game.title}.`));
+            return;
+        }
+        start(new Uint8Array(await response.arrayBuffer()), game.title);
+    });
+    document.getElementById("games").append(row);
+}
 
 function setKey(code, down) {
     const button = KEYS[code];
@@ -90,7 +122,7 @@ function setKey(code, down) {
 }
 
 document.addEventListener("keydown", (e) => {
-    if (errorDialog.open) return;
+    if (document.querySelector("dialog[open]")) return;
     if (setKey(e.code, true)) e.preventDefault();
 });
 document.addEventListener("keyup", (e) => setKey(e.code, false));

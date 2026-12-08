@@ -22,11 +22,8 @@
     class="flex min-h-dvh flex-col items-center justify-center bg-black font-pixel text-neutral-300 select-none max-sm:touch-none">
     <div id="gb-container">
         <div id="gb-body">
-            <label
-                class="cursor-pointer self-center border border-dashed border-neutral-700 px-3.5 py-2 text-[8px] text-neutral-400 hover:border-neutral-400 hover:text-neutral-200">
-                <span id="rom-name">INSERT ROM</span>
-                <input type="file" id="rom" accept=".gb" class="hidden">
-            </label>
+            <button id="rom-name"
+                class="cursor-pointer self-center border border-dashed border-neutral-700 px-3.5 py-2 text-[8px] text-neutral-400 hover:border-neutral-400 hover:text-neutral-200">INSERT ROM</button>
 
             <div class="flex flex-col gap-3 border border-neutral-800 p-5 pb-3">
                 <div id="screen" class="screen">
@@ -68,7 +65,31 @@
         <a href="mailto:faycalbeghalia@outlook.fr">Email</a>
     </footer>
 
-    <dialog id="error" class="m-auto w-72 border border-neutral-700 bg-black p-6 text-neutral-300 backdrop:bg-black/70">
+    <dialog id="library" class="dialog">
+        <div class="mb-4 flex items-center justify-between">
+            <p class="text-[10px]">GAMES</p>
+            <form method="dialog">
+                <button class="key size-7" aria-label="Close">X</button>
+            </form>
+        </div>
+        <div id="games" class="max-h-72 overflow-y-auto border border-neutral-800"></div>
+        <label class="key mt-4 block py-3 text-center">
+            LOAD CUSTOM ROM
+            <input type="file" id="rom" accept=".gb" class="hidden">
+        </label>
+    </dialog>
+
+    <template id="game-row">
+        <button class="game-row">
+            <img class="size-12 border border-neutral-700" alt="">
+            <span class="flex flex-col gap-1.5">
+                <span class="title text-[9px] text-neutral-200"></span>
+                <span class="credit text-[7px] text-neutral-500"></span>
+            </span>
+        </button>
+    </template>
+
+    <dialog id="error" class="dialog">
         <p class="mb-3 text-[10px]">GAME STOPPED</p>
         <p id="error-message" class="mb-6 text-[8px] leading-relaxed text-neutral-400"></p>
         <form method="dialog" class="flex justify-end">

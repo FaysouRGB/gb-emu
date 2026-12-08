@@ -56,6 +56,7 @@ The emulator passes these test ROMs by Blargg, run automatically with `cargo tes
 | `boot/`                                | The boot ROM, in SM83 assembly       |
 | `tests/`                               | The test ROMs and their runner       |
 | `index.html`, `index.js`, `styles.css` | The web page                         |
+| `games/`                               | Bundled games, each with its licence |
 
 ## Building
 
@@ -82,5 +83,6 @@ MIT, see [LICENSE](LICENSE). The Silkscreen font is under the SIL Open Font Lice
 ## Credits
 
 - [Blargg](https://github.com/retrio/gb-test-roms): test ROMs used in the test suite
+- [Tobu Tobu Girl](https://github.com/SimonLarsen/tobutobugirl) by Tangram Games: the bundled game, code under MIT (see [games/tobu-tobu-girl/LICENSE](games/tobu-tobu-girl/LICENSE)), art and music under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [Silkscreen](https://github.com/googlefonts/silkscreen) by Jason Kottke: the pixel font
 - [Bootix](https://github.com/Hacktix/Bootix): inspiration for the boot animation
