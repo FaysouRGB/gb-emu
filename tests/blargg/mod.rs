@@ -53,7 +53,6 @@ blargg_tests! {
     instr_timing => "blargg/roms/instr_timing.gb",
     mem_timing_1 => "blargg/roms/mem_timing_1.gb",
     mem_timing_2 => "blargg/roms/mem_timing_2.gb",
-    #[ignore = "OAM corruption bug not emulated"]
     oam_bug      => "blargg/roms/oam_bug.gb",
     #[ignore = "no APU yet"]
     dmg_sound    => "blargg/roms/dmg_sound.gb",

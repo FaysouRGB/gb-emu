@@ -1,4 +1,4 @@
-use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::Ppu, timer::Timer};
+use crate::{Button, cartridge::Cartridge, joypad::Joypad, ppu::OamBug, ppu::Ppu, timer::Timer};
 
 // top of bus.rs
 const BOOT_ROM: &[u8; 256] = include_bytes!("../boot/boot.bin");
@@ -100,6 +100,12 @@ impl Bus {
             }
             0xFF80..=0xFFFE => self.hram[a - 0xFF80] = value,
             0xFFFF => self.ie = value,
+        }
+    }
+
+    pub(crate) fn oam_bug(&mut self, address: u16, kind: OamBug) {
+        if (0xFE00..=0xFEFF).contains(&address) {
+            self.ppu.oam_bug(kind);
         }
     }
 

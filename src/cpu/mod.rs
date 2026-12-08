@@ -4,6 +4,7 @@ mod instruction;
 mod registers;
 
 use crate::bus::Bus;
+use crate::ppu::OamBug;
 use instruction::Instruction;
 use registers::Registers;
 
@@ -72,12 +73,25 @@ impl Cpu {
 
     fn read(&mut self, bus: &mut Bus, address: u16) -> u8 {
         self.tick(bus);
+        bus.oam_bug(address, OamBug::Read);
+        bus.read(address)
+    }
+
+    fn read_inc(&mut self, bus: &mut Bus, address: u16) -> u8 {
+        self.tick(bus);
+        bus.oam_bug(address, OamBug::ReadInc);
         bus.read(address)
     }
 
     fn write(&mut self, bus: &mut Bus, address: u16, value: u8) {
         self.tick(bus);
+        bus.oam_bug(address, OamBug::Write);
         bus.write(address, value);
+    }
+
+    fn tick_inc(&mut self, bus: &mut Bus, address: u16) {
+        self.tick(bus);
+        bus.oam_bug(address, OamBug::Write);
     }
 
     fn fetch_u8(&mut self, bus: &mut Bus) -> u8 {

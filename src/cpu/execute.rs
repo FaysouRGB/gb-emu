@@ -67,7 +67,7 @@ impl Cpu {
                     R16Stack::DE => self.registers.de(),
                     R16Stack::HL => self.registers.hl(),
                 };
-                self.tick(bus); // internal: decrement SP
+                self.tick_inc(bus, self.sp); // internal: decrement SP
                 self.push_u16(value, bus);
             }
             Instruction::Pop(r) => {
@@ -82,7 +82,7 @@ impl Cpu {
             Instruction::Call(condition) => {
                 let address = self.fetch_u16(bus);
                 if self.condition_met(condition) {
-                    self.tick(bus); // internal: decrement SP
+                    self.tick_inc(bus, self.sp); // internal: decrement SP
                     self.push_u16(self.pc, bus);
                     self.pc = address;
                 }
@@ -112,17 +112,20 @@ impl Cpu {
             }
             Instruction::LdAInd(ind) => {
                 let address = self.indirect_address(ind, bus);
-                self.registers.a = self.read(bus, address);
+                self.registers.a = match ind {
+                    Indirect::HlInc | Indirect::HlDec => self.read_inc(bus, address),
+                    _ => self.read(bus, address),
+                };
             }
             Instruction::IncR16(r) => {
                 let v = self.read_r16(r);
                 self.write_r16(r, v.wrapping_add(1));
-                self.tick(bus); // internal: 16-bit increment
+                self.tick_inc(bus, v); // internal: 16-bit increment
             }
             Instruction::DecR16(r) => {
                 let v = self.read_r16(r);
                 self.write_r16(r, v.wrapping_sub(1));
-                self.tick(bus); // internal: 16-bit decrement
+                self.tick_inc(bus, v); // internal: 16-bit decrement
             }
             Instruction::Shift(op, r) => {
                 let v = self.read_r8(r, bus);
@@ -178,7 +181,7 @@ impl Cpu {
                 self.tick(bus); // internal: 16-bit add takes a second ALU pass
             }
             Instruction::Rst(target) => {
-                self.tick(bus); // internal: decrement SP
+                self.tick_inc(bus, self.sp); // internal: decrement SP
                 self.push_u16(self.pc, bus);
                 self.pc = target as u16;
             }
@@ -235,7 +238,7 @@ impl Cpu {
         bus.clear_interrupt(bit);
         self.ime = false;
         self.tick(bus); // internal
-        self.tick(bus); // internal: decrement SP
+        self.tick_inc(bus, self.sp); // internal: decrement SP
         self.push_u16(self.pc, bus);
         self.pc = 0x0040 + 8 * bit as u16;
         self.tick(bus); // internal: load PC
@@ -383,9 +386,9 @@ impl Cpu {
     }
 
     fn pop_u16(&mut self, bus: &mut Bus) -> u16 {
-        let lo = self.read(bus, self.sp);
+        let lo = self.read_inc(bus, self.sp);
         self.sp = self.sp.wrapping_add(1);
-        let hi = self.read(bus, self.sp);
+        let hi = self.read_inc(bus, self.sp);
         self.sp = self.sp.wrapping_add(1);
         u16::from_le_bytes([lo, hi])
     }

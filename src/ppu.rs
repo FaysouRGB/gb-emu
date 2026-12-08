@@ -1,5 +1,14 @@
 pub(crate) const WIDTH: usize = 160;
 pub(crate) const HEIGHT: usize = 144;
+/// The first line after turning the LCD on is 4 dots shorter.
+const LCD_ON_DOT: u16 = 4;
+
+#[derive(Clone, Copy)]
+pub(crate) enum OamBug {
+    Read,
+    Write,
+    ReadInc,
+}
 
 pub(crate) struct Ppu {
     framebuffer: [u8; WIDTH * HEIGHT],
@@ -21,7 +30,6 @@ pub(crate) struct Ppu {
     window_line: u8,
 }
 
-/// The state the boot ROM leaves the PPU in (we skip the boot ROM for now).
 impl Default for Ppu {
     fn default() -> Self {
         Self {
@@ -36,7 +44,7 @@ impl Default for Ppu {
             scy: 0,
             scx: 0,
             lyc: 0,
-            bgp: 0xFC, // palette: colors 1-3 black, color 0 white
+            bgp: 0xFC,
             obp0: 0,
             obp1: 0,
             wy: 0,
@@ -227,6 +235,9 @@ impl Ppu {
                     self.dot = 0;
                     self.ly = 0;
                 }
+                if !was_on && self.lcd_on() {
+                    self.dot = LCD_ON_DOT;
+                }
             }
             0xFF41 => self.stat_select = value & 0x78,
             0xFF42 => self.scy = value,
@@ -242,6 +253,51 @@ impl Ppu {
             0xFE00..=0xFE9F => self.oam[(address - 0xFE00) as usize] = value,
             _ => unreachable!(),
         }
+    }
+
+    pub(crate) fn oam_bug(&mut self, kind: OamBug) {
+        if self.mode() != 2 {
+            return;
+        }
+        let row = (self.dot / 4) as usize;
+        if row == 0 || row >= 20 {
+            return;
+        }
+        if let OamBug::ReadInc = kind
+            && (4..19).contains(&row)
+        {
+            let a = self.oam_word(row - 2, 0);
+            let b = self.oam_word(row - 1, 0);
+            let c = self.oam_word(row, 0);
+            let d = self.oam_word(row - 1, 2);
+            self.set_oam_word(row - 1, 0, (b & (a | c | d)) | (a & c & d));
+            self.copy_oam_row(row - 1, row);
+            self.copy_oam_row(row - 1, row - 2);
+        }
+        let a = self.oam_word(row, 0);
+        let b = self.oam_word(row - 1, 0);
+        let c = self.oam_word(row - 1, 2);
+        let first = match kind {
+            OamBug::Write => ((a ^ c) & (b ^ c)) ^ c,
+            OamBug::Read | OamBug::ReadInc => b | (a & c),
+        };
+        self.set_oam_word(row, 0, first);
+        self.oam
+            .copy_within((row - 1) * 8 + 2..row * 8, row * 8 + 2);
+    }
+
+    fn oam_word(&self, row: usize, word: usize) -> u16 {
+        let i = row * 8 + word * 2;
+        u16::from_le_bytes([self.oam[i], self.oam[i + 1]])
+    }
+
+    fn set_oam_word(&mut self, row: usize, word: usize, value: u16) {
+        let i = row * 8 + word * 2;
+        self.oam[i..i + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn copy_oam_row(&mut self, from: usize, to: usize) {
+        self.oam.copy_within(from * 8..from * 8 + 8, to * 8);
     }
 
     fn lcd_on(&self) -> bool {
