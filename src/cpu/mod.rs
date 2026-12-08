@@ -39,6 +39,9 @@ impl Cpu {
             if woke_up {
                 self.tick(bus);
             }
+            if std::mem::take(&mut self.halt_bug) {
+                self.pc = self.pc.wrapping_sub(1); // return to HALT, not past it
+            }
             self.service_interrupt(pending, bus);
             return Ok(self.cycles);
         }
