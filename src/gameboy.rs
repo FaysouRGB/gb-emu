@@ -1,4 +1,5 @@
 use crate::Button;
+use crate::Error;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 
@@ -9,8 +10,8 @@ pub(crate) struct GameBoy {
 }
 
 impl GameBoy {
-    pub(crate) fn load_rom(&mut self, rom: &[u8]) {
-        self.bus.load_rom(rom);
+    pub(crate) fn load_rom(&mut self, rom: &[u8]) -> Result<(), Error> {
+        self.bus.load_rom(rom)
     }
 
     pub(crate) fn set_sample_rate(&mut self, rate: u32) {
@@ -36,15 +37,16 @@ impl GameBoy {
         self.bus.set_button(button, pressed);
     }
 
-    pub(crate) fn step(&mut self) -> u8 {
+    pub(crate) fn step(&mut self) -> Result<u8, Error> {
         self.cpu.step(&mut self.bus)
     }
 
-    pub(crate) fn run_frame(&mut self) {
+    pub(crate) fn run_frame(&mut self) -> Result<(), Error> {
         let mut cycles = 0u32;
         while cycles < 70224 {
-            cycles += self.step() as u32;
+            cycles += self.step()? as u32;
         }
+        Ok(())
     }
 
     pub(crate) fn framebuffer(&self) -> &[u8] {

@@ -14,6 +14,10 @@ const KEYS = {
 };
 
 const screen = document.getElementById("gb-screen").getContext("2d");
+const screenBox = document.getElementById("screen");
+const romName = document.getElementById("rom-name");
+const errorDialog = document.getElementById("error");
+const errorMessage = document.getElementById("error-message");
 
 let emu = null;
 let audio = null;
@@ -36,20 +40,41 @@ document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveGame();
 });
 
+function powerOff(error) {
+    const crashed = error instanceof WebAssembly.RuntimeError;
+    if (!crashed) {
+        saveGame();
+        emu?.free();
+    }
+    emu = null;
+    screenBox.classList.remove("on");
+    romName.textContent = "INSERT ROM";
+    errorMessage.textContent = crashed ? "The emulator crashed." : error.message;
+    errorDialog.showModal();
+}
+
 document.getElementById("rom").addEventListener("change", async (event) => {
     const file = event.target.files[0];
+    event.target.value = "";
     if (!file) return;
 
+    const rom = new Uint8Array(await file.arrayBuffer());
     saveGame();
+    emu?.free();
     emu = new Emulator();
     audio ??= new AudioContext();
     audio.resume();
     emu.set_sample_rate(audio.sampleRate);
-    emu.load_rom(new Uint8Array(await file.arrayBuffer()));
+    try {
+        emu.load_rom(rom);
+    } catch (error) {
+        powerOff(error);
+        return;
+    }
     loadSave();
 
-    document.getElementById("rom-name").textContent = emu.title().trim() || file.name.replace(/\.gb$/i, "");
-    document.getElementById("screen").classList.add("on");
+    romName.textContent = emu.title().trim() || file.name.replace(/\.gb$/i, "");
+    screenBox.classList.add("on");
 });
 
 function setKey(code, down) {
@@ -65,6 +90,7 @@ function setKey(code, down) {
 }
 
 document.addEventListener("keydown", (e) => {
+    if (errorDialog.open) return;
     if (setKey(e.code, true)) e.preventDefault();
 });
 document.addEventListener("keyup", (e) => setKey(e.code, false));
@@ -106,6 +132,16 @@ function playSamples(samples) {
 let last = performance.now();
 let lag = 0;
 
+function runFrames() {
+    while (lag >= FRAME_MS) {
+        emu.run_frame();
+        lag -= FRAME_MS;
+    }
+    playSamples(emu.take_samples());
+    const pixels = new Uint8ClampedArray(emu.frame_rgba());
+    screen.putImageData(new ImageData(pixels, 160, 144), 0, 0);
+}
+
 function loop(now) {
     lag += now - last;
     last = now;
@@ -116,13 +152,11 @@ function loop(now) {
         if (lag > 250) lag = FRAME_MS;
 
         if (lag >= FRAME_MS) {
-            while (lag >= FRAME_MS) {
-                emu.run_frame();
-                lag -= FRAME_MS;
+            try {
+                runFrames();
+            } catch (error) {
+                powerOff(error);
             }
-            playSamples(emu.take_samples());
-            const pixels = new Uint8ClampedArray(emu.frame_rgba());
-            screen.putImageData(new ImageData(pixels, 160, 144), 0, 0);
         }
     }
     requestAnimationFrame(loop);

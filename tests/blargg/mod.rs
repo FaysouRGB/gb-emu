@@ -17,7 +17,7 @@ fn run_blargg(path: &str) {
     let mut emu = load(path);
     for _ in 0..60 * 60 {
         // give up after 60 emulated seconds
-        emu.run_frame();
+        emu.run_frame().unwrap_or_else(|e| panic!("{path}: {e}"));
         match result(&emu) {
             Some(Ok(())) => return,
             Some(Err(out)) => panic!("{path} failed:\n{out}"),

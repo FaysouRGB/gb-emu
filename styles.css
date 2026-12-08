@@ -25,7 +25,7 @@
     }
 
     #gb-body {
-        @apply flex w-[min(400px, 92vw)] flex-col gap-8 bg-black px-6 pt-5 pb-10;
+        @apply flex w-100 max-w-[92vw] flex-col gap-8 bg-black px-6 pt-5 pb-10;
         clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut) + 0.6px), calc(100% - var(--cut) + 0.6px) 100%, 0 100%);
 
         @variant max-sm {
@@ -38,7 +38,7 @@
         @apply relative border border-neutral-700 bg-neutral-950;
 
         & canvas {
-            @apply block aspect-[10/9] w-full opacity-0 transition-opacity duration-700 [image-rendering:pixelated];
+            @apply block aspect-10/9 w-full opacity-0 transition-opacity duration-700 [image-rendering:pixelated];
         }
 
         &.on canvas {

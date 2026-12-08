@@ -2,6 +2,7 @@ mod apu;
 mod bus;
 mod cartridge;
 mod cpu;
+mod error;
 mod gameboy;
 mod joypad;
 mod ppu;
@@ -10,6 +11,7 @@ mod timer;
 use gameboy::GameBoy;
 use wasm_bindgen::prelude::*;
 
+pub use error::Error;
 pub use joypad::Button;
 
 #[wasm_bindgen]
@@ -55,8 +57,8 @@ impl Emulator {
         self.gameboy.set_button(button, false);
     }
 
-    pub fn run_frame(&mut self) {
-        self.gameboy.run_frame();
+    pub fn run_frame(&mut self) -> Result<(), Error> {
+        self.gameboy.run_frame()
     }
 
     pub fn frame_rgba(&self) -> Vec<u8> {
@@ -74,16 +76,22 @@ impl Emulator {
             .collect()
     }
 
-    pub fn load_rom(&mut self, rom: &[u8]) {
-        self.gameboy.load_rom(rom);
+    pub fn load_rom(&mut self, rom: &[u8]) -> Result<(), Error> {
+        self.gameboy.load_rom(rom)
     }
 
-    pub fn step(&mut self) {
-        self.gameboy.step();
+    pub fn step(&mut self) -> Result<(), Error> {
+        self.gameboy.step().map(|_| ())
     }
 
     pub fn serial_output(&self) -> String {
         String::from_utf8_lossy(self.gameboy.serial()).into_owned()
+    }
+}
+
+impl From<Error> for JsValue {
+    fn from(error: Error) -> Self {
+        JsError::new(&error.to_string()).into()
     }
 }
 

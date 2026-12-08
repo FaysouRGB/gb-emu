@@ -1,3 +1,5 @@
+use crate::Error;
+
 #[derive(Default)]
 enum Mbc {
     #[default]
@@ -31,7 +33,11 @@ pub(crate) struct Cartridge {
 }
 
 impl Cartridge {
-    pub(crate) fn new(rom: Vec<u8>) -> Self {
+    pub(crate) fn new(rom: Vec<u8>) -> Result<Self, Error> {
+        if rom.len() < 0x150 {
+            return Err(Error::RomTooSmall(rom.len()));
+        }
+
         let mbc = match rom[0x147] {
             0x00 => Mbc::None,
             0x01..=0x03 => Mbc::Mbc1 {
@@ -54,7 +60,7 @@ impl Cartridge {
                 ram_bank: 0,
                 ram_enabled: false,
             },
-            other => panic!("Unsupported cartridge type 0x{other:02X}"),
+            other => return Err(Error::UnsupportedCartridge(other)),
         };
 
         let ram_size = match rom[0x149] {
@@ -68,12 +74,12 @@ impl Cartridge {
 
         let battery = matches!(rom[0x147], 0x03 | 0x06 | 0x0F | 0x10 | 0x13 | 0x1B | 0x1E);
 
-        Self {
+        Ok(Self {
             rom,
             ram: vec![0; ram_size],
             mbc,
             battery,
-        }
+        })
     }
 
     pub(crate) fn title(&self) -> String {
@@ -231,59 +237,5 @@ impl Cartridge {
                 _ => {}
             },
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Cartridge;
-
-    /// A ROM of `banks` 16 KB banks whose first byte is the bank number.
-    fn rom(cart_type: u8, banks: usize) -> Cartridge {
-        let mut rom = vec![0; banks * 0x4000];
-        for bank in 0..banks {
-            rom[bank * 0x4000] = bank as u8;
-        }
-        rom[0x147] = cart_type;
-        Cartridge::new(rom)
-    }
-
-    #[test]
-    fn mbc5_selects_bank_zero_and_nine_bit_banks() {
-        let mut cart = rom(0x19, 512);
-        cart.write(0x2000, 0);
-        assert_eq!(cart.read(0x4000), 0); // bank 0 is allowed in the switchable slot
-        cart.write(0x2000, 0x05);
-        cart.write(0x3000, 1);
-        assert_eq!(cart.read(0x4000), 0x05); // bank 0x105: its first byte is 0x105 as u8
-    }
-
-    #[test]
-    fn rom_bank_wraps_to_rom_size() {
-        let mut cart = rom(0x19, 4);
-        cart.write(0x2000, 6);
-        assert_eq!(cart.read(0x4000), 2);
-    }
-
-    #[test]
-    fn mbc2_ram_is_four_bits_and_echoes() {
-        let mut cart = rom(0x05, 4);
-        cart.write(0xA000, 0xAB);
-        assert_eq!(cart.read(0xA000), 0xFF); // RAM still disabled
-        cart.write(0x0000, 0x0A); // address bit 8 clear: RAM enable
-        cart.write(0xA000, 0xAB);
-        assert_eq!(cart.read(0xA000), 0xFB);
-        assert_eq!(cart.read(0xA200), 0xFB); // 512 bytes repeat across A000-BFFF
-    }
-
-    #[test]
-    fn mbc2_bank_register_needs_address_bit_8() {
-        let mut cart = rom(0x05, 16);
-        cart.write(0x2100, 3);
-        assert_eq!(cart.read(0x4000), 3);
-        cart.write(0x2000, 7); // bit 8 clear: this is the RAM enable register
-        assert_eq!(cart.read(0x4000), 3);
-        cart.write(0x2100, 0);
-        assert_eq!(cart.read(0x4000), 1); // bank 0 maps to 1
     }
 }

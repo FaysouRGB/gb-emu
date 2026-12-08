@@ -1,3 +1,4 @@
+use crate::Error;
 use crate::{
     Button, apu::Apu, cartridge::Cartridge, joypad::Joypad, ppu::OamBug, ppu::Ppu, timer::Timer,
 };
@@ -153,8 +154,9 @@ impl Bus {
         self.if_ &= !(1 << bit);
     }
 
-    pub(crate) fn load_rom(&mut self, rom: &[u8]) {
-        self.cartridge = Cartridge::new(rom.to_vec());
+    pub(crate) fn load_rom(&mut self, rom: &[u8]) -> Result<(), Error> {
+        self.cartridge = Cartridge::new(rom.to_vec())?;
+        Ok(())
     }
 }
 

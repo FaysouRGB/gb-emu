@@ -1,6 +1,7 @@
 {
   "name": "gb-emu-web",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "build:wasm": "wasm-pack build --target web",
     "build:css": "tailwindcss -i styles.css -o dist/styles.css --minify",

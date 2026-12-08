@@ -3,6 +3,7 @@ mod execute;
 mod instruction;
 mod registers;
 
+use crate::Error;
 use crate::bus::Bus;
 use crate::ppu::OamBug;
 use instruction::Instruction;
@@ -21,14 +22,14 @@ pub(crate) struct Cpu {
 }
 
 impl Cpu {
-    pub(crate) fn step(&mut self, bus: &mut Bus) -> u8 {
+    pub(crate) fn step(&mut self, bus: &mut Bus) -> Result<u8, Error> {
         self.cycles = 0;
         let pending = bus.pending_interrupts();
         let mut woke_up = false;
         if self.halted {
             if pending == 0 {
                 self.tick(bus);
-                return self.cycles;
+                return Ok(self.cycles);
             }
             self.halted = false;
             woke_up = true;
@@ -39,7 +40,7 @@ impl Cpu {
                 self.tick(bus);
             }
             self.service_interrupt(pending, bus);
-            return self.cycles;
+            return Ok(self.cycles);
         }
 
         let ei_was_pending = std::mem::take(&mut self.ei_delay);
@@ -54,16 +55,17 @@ impl Cpu {
             let cb_opcode = self.fetch_u8(bus);
             Instruction::decode_cb(cb_opcode)
         } else {
-            Instruction::decode(opcode).unwrap_or_else(|| {
-                panic!("Unknown instruction 0x{opcode:02X} at 0x{opcode_address:04X}")
-            })
+            Instruction::decode(opcode).ok_or(Error::UnknownInstruction {
+                opcode,
+                address: opcode_address,
+            })?
         };
 
         self.execute(instruction, bus);
         if ei_was_pending && instruction != Instruction::Di {
             self.ime = true;
         }
-        self.cycles
+        Ok(self.cycles)
     }
 
     fn tick(&mut self, bus: &mut Bus) {
