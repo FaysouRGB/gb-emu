@@ -1,5 +1,10 @@
 # Game Boy Emulator
 
+[![CI](https://github.com/FaysouRGB/gb-emu/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/FaysouRGB/gb-emu/actions/workflows/ci.yml)
+[![Play in browser](https://img.shields.io/badge/play-in%20browser-brightgreen?style=flat-square)](https://gb.faycal-beghalia.dev)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+![Rust → WebAssembly](https://img.shields.io/badge/Rust-WebAssembly-dea584?logo=rust&style=flat-square)
+
 ![Game Boy emulator running Tobu Tobu Girl, Pokémon Green, Aoki Densetsu Shoot! and Bitterroot](img/demo.gif)
 
 A Game Boy (DMG) emulator written from scratch in Rust and compiled to WebAssembly. It runs in the browser on desktop and phones, with sound, battery saves and its own boot ROM.
