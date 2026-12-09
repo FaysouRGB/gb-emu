@@ -115,6 +115,18 @@
     @apply flex w-full cursor-pointer items-center gap-3 p-2 text-left transition-colors duration-100 odd:bg-neutral-900 even:bg-neutral-950 hover:bg-neutral-800;
   }
 
+  #repo-link {
+    @apply fixed top-4 right-4 grid size-9 cursor-pointer place-items-center border border-neutral-700 text-neutral-500 transition-colors duration-100 hover:border-neutral-300 hover:bg-neutral-900 hover:text-neutral-100 focus-visible:border-neutral-300 focus-visible:text-neutral-100 focus-visible:outline-none;
+
+    @variant max-sm {
+      @apply top-[calc(env(safe-area-inset-top)+12px)] right-3 size-8 border-neutral-800;
+    }
+
+    & svg {
+      @apply size-4 fill-current;
+    }
+  }
+
   .links > * {
     @apply cursor-pointer text-neutral-500 hover:text-neutral-200;
   }
