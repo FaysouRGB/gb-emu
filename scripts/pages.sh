@@ -25,3 +25,4 @@ mkdir -p site/pkg
 cp index.html index.js sw.js manifest.webmanifest favicon.png icon.svg icon-192.png icon-512.png og.png site/
 cp -R dist fonts games site/
 cp pkg/gb_emu.js pkg/gb_emu_bg.wasm site/pkg/
+cp -R functions site/functions

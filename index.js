@@ -119,6 +119,25 @@ screenBox.addEventListener("pointerleave", (event) => {
     screenBox.classList.remove("awake");
 });
 
+function trackRomLoad(name) {
+    name = name.toLowerCase().replace(/[^a-z0-9]/g, "_");
+    const body = {
+        name,
+        isNewPlayer: !localStorage.getItem(`is_new_player`),
+        isFirstPlay: !localStorage.getItem(`is_first_play:${name}`),
+    };
+
+    fetch("/api/play", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    }).then((response) => {
+        if (!response.ok) return;
+        localStorage.setItem(`is_first_play:${name}`, "1");
+        localStorage.setItem(`is_new_player`, "1");
+    }).catch(() => {});
+}
+
 function start(rom, name) {
     saveGame();
     emu?.free();
@@ -132,8 +151,13 @@ function start(rom, name) {
     }
     loadSave();
 
-    romName.textContent = name ?? (emu.title().trim() || "CUSTOM ROM");
+    const title = name ?? (emu.title().trim() || "CUSTOM ROM");
+    document.title = `${title} - Faycal's Game Boy`;
+
+    romName.textContent = title;
     screenBox.classList.add("on");
+
+    trackRomLoad(title);
 }
 
 romName.addEventListener("click", () => library.showModal());
